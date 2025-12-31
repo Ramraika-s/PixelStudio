@@ -15,6 +15,7 @@ import { Slider } from '../ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from '@/lib/utils';
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 
 
 type WorkerMessage = {
@@ -25,6 +26,15 @@ type WorkerMessage = {
   fileName?: string;
   error?: string;
 };
+
+const TEXT_COLORS = [
+    { name: 'White', value: '#FFFFFF' },
+    { name: 'Black', value: '#000000' },
+    { name: 'Red', value: '#EF4444' },
+    { name: 'Blue', value: '#3B82F6' },
+    { name: 'Yellow', value: '#EAB308' },
+    { name: 'Green', value: '#22C55E' },
+]
 
 export default function WatermarkAdder() {
   const [file, setFile] = useState<File | null>(null);
@@ -37,6 +47,7 @@ export default function WatermarkAdder() {
 
   const [watermarkType, setWatermarkType] = useState<'text' | 'image'>('text');
   const [text, setText] = useState('Your Watermark');
+  const [textColor, setTextColor] = useState('#FFFFFF');
   const [position, setPosition] = useState('center');
   const [opacity, setOpacity] = useState(0.5);
   const [size, setSize] = useState(10); // as percentage of main image width
@@ -112,6 +123,7 @@ export default function WatermarkAdder() {
             position,
             opacity,
             size,
+            color: textColor,
         }
     };
 
@@ -135,6 +147,7 @@ export default function WatermarkAdder() {
       position: 'absolute',
       opacity: opacity,
       transition: 'all 0.2s ease-out',
+      pointerEvents: 'none',
     };
   
     const pos = position.toLowerCase();
@@ -159,11 +172,11 @@ export default function WatermarkAdder() {
     if (pos.includes('center') || pos === 'left' || pos === 'right') translateY = '-50%';
     baseStyle.transform = `translate(${translateX}, ${translateY})`;
   
-    // Size
+    // Size & Style
     if (watermarkType === 'text') {
         const fontSize = `${size * 0.2}vw`; // Responsive font size
         baseStyle.fontSize = fontSize;
-        baseStyle.color = 'white';
+        baseStyle.color = textColor;
         baseStyle.textShadow = '0px 0px 5px rgba(0,0,0,0.7)';
         baseStyle.whiteSpace = 'pre-wrap';
         baseStyle.textAlign = 'center';
@@ -220,7 +233,7 @@ export default function WatermarkAdder() {
                         height={300}
                         className="rounded-md object-contain"
                     />
-                    <div className="absolute inset-0 pointer-events-none">
+                    <div className="absolute inset-0">
                         {watermarkType === 'text' && text && (
                             <span style={getWatermarkStyle()}>{text}</span>
                         )}
@@ -242,13 +255,28 @@ export default function WatermarkAdder() {
                         <Label htmlFor="watermark-text">Watermark Text</Label>
                         <Textarea id="watermark-text" value={text} onChange={(e) => setText(e.target.value)} />
                     </div>
+                    <div className="space-y-2">
+                        <Label>Text Color</Label>
+                        <RadioGroup value={textColor} onValueChange={setTextColor} className="flex flex-wrap gap-2">
+                            {TEXT_COLORS.map(color => (
+                                <div key={color.value} className="flex items-center">
+                                    <RadioGroupItem value={color.value} id={`color-${color.name}`} className="sr-only" />
+                                    <Label htmlFor={`color-${color.name}`} className={cn(
+                                        "w-8 h-8 rounded-full border-2 cursor-pointer transition-transform duration-150",
+                                        "hover:scale-110",
+                                        textColor === color.value && "ring-2 ring-offset-2 ring-ring ring-offset-background"
+                                    )} style={{ backgroundColor: color.value, borderColor: color.value === '#FFFFFF' ? '#e5e7eb' : color.value }}></Label>
+                                </div>
+                            ))}
+                        </RadioGroup>
+                    </div>
                 </TabsContent>
                 <TabsContent value="image" className="space-y-4 pt-4">
                     <div className="space-y-2">
                         <Label>Watermark Image (PNG recommended)</Label>
                         <FileDropzone onFilesAccepted={handleWatermarkFileAccepted} accept={{ 'image/png': ['.png'] }} />
                          {watermarkPreview && (
-                             <div className="p-2 border rounded-lg mt-2 max-w-[100px] mx-auto">
+                             <div className="p-2 border rounded-lg mt-2 max-w-[100px] mx-auto bg-muted">
                                 <Image src={watermarkPreview} alt="watermark preview" width={100} height={100} className="object-contain" />
                             </div>
                         )}

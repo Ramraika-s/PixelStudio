@@ -81,7 +81,7 @@ self.onmessage = async (event) => {
       case 'grayscale-filter':
         await handleGrayscale(payload.file);
         break;
-
+      
       case 'brightness-contrast-sharpen':
         await handleBrightnessContrastSharpen(payload.file, payload.brightness, payload.contrast, payload.sharpen);
         break;
@@ -707,14 +707,11 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     // 3. Prepare Watermark
     postProgress(40, 'Processing watermark...');
     
-    // Set Opacity globally for the next drawing operation
-    // Ensure opacity is between 0 and 1
     ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
 
     let wmWidth = 0;
     let wmHeight = 0;
 
-    // MARGIN: 2% of the smallest dimension
     const margin = Math.min(width, height) * 0.02;
 
     if (watermarkType === 'text') {
@@ -722,23 +719,19 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
              throw new Error("Watermark text cannot be empty");
         }
 
-        // Calculate Font Size
         const baseSize = (options.size / 100) * width;
         const fontSize = Math.max(10, Math.round(baseSize)); 
         
         ctx.font = `${fontSize}px sans-serif`;
-        ctx.fillStyle = 'white';
+        ctx.fillStyle = options.color || '#FFFFFF';
         ctx.textBaseline = 'top';
 
-        // Measure Text to determine position
         const metrics = ctx.measureText(text);
         wmWidth = metrics.width;
-        wmHeight = fontSize * 1.2; // Approximate height
+        wmHeight = fontSize * 1.2;
 
-        // Calculate Position
         const pos = calculatePosition(options.position, width, height, wmWidth, wmHeight, margin);
         
-        // Draw Text (with a tiny shadow for readability)
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 4;
         ctx.fillText(text, pos.x, pos.y);
@@ -747,26 +740,20 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         postProgress(50, 'Loading watermark image...');
         const wmBitmap = await createImageBitmap(watermarkImage);
         
-        // Calculate Size
         wmWidth = Math.max(1, width * (options.size / 100));
         
-        // Maintain Aspect Ratio
         const ratio = wmBitmap.height / wmBitmap.width;
         wmHeight = wmWidth * ratio;
 
-        // Calculate Position
         const pos = calculatePosition(options.position, width, height, wmWidth, wmHeight, margin);
 
-        // Draw Image
         ctx.drawImage(wmBitmap, pos.x, pos.y, wmWidth, wmHeight);
     }
 
-    // Reset Alpha
     ctx.globalAlpha = 1.0;
 
     postProgress(90, 'Encoding output...');
     
-    // 4. Save
     const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
     
@@ -775,26 +762,23 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_watermarked$1'));
 }
 
-// Helper for positioning
 function calculatePosition(position: string, imgW: number, imgH: number, wmW: number, wmH: number, margin: number) {
     let x = 0;
     let y = 0;
 
-    // Horizontal
     if (position.toLowerCase().includes('left')) {
         x = margin;
     } else if (position.toLowerCase().includes('right')) {
         x = imgW - wmW - margin;
-    } else { // Center
+    } else { 
         x = (imgW - wmW) / 2;
     }
 
-    // Vertical
     if (position.toLowerCase().includes('top')) {
         y = margin;
     } else if (position.toLowerCase().includes('bottom')) {
         y = imgH - wmH - margin;
-    } else { // Center
+    } else { 
         y = (imgH - wmH) / 2;
     }
 
