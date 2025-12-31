@@ -502,12 +502,11 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     const radius = Math.min(image.width, image.height) * (radiusPercent / 100);
     
     const mask = new Image(image.width, image.height, { kind: 'GREY' });
-    mask.fill(0);
     
     // This is a manual implementation of a rounded rectangle
     for (let y = 0; y < mask.height; y++) {
         for (let x = 0; x < mask.width; x++) {
-            if (
+             if (
                 (x > radius && x < mask.width - radius) ||
                 (y > radius && y < mask.height - radius) ||
                 (Math.pow(x - radius, 2) + Math.pow(y - radius, 2) < Math.pow(radius, 2)) ||
@@ -516,6 +515,8 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
                 (Math.pow(x - (mask.width - radius - 1), 2) + Math.pow(y - (mask.height - radius - 1), 2) < Math.pow(radius, 2))
             ) {
                 mask.setPixelXY(x, y, [255]);
+            } else {
+                mask.setPixelXY(x, y, [0]);
             }
         }
     }
@@ -658,3 +659,5 @@ function sendResult(blob: Blob, name: string) {
     resultUrl: url,
   });
 }
+
+    
