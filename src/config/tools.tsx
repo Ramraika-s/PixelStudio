@@ -1,6 +1,6 @@
 
 import type { Tool, ToolCategory } from '@/lib/types';
-import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler } from 'lucide-react';
+import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler, Wand2 } from 'lucide-react';
 import React, { lazy } from 'react';
 
 const JpgToPng = lazy(() => import('@/components/tools/jpg-to-png'));
@@ -25,6 +25,7 @@ const GrayscaleFilter = lazy(() => import('@/components/tools/grayscale-filter')
 const BrightnessContrast = lazy(() => import('@/components/tools/brightness-contrast'));
 const ImageBlur = lazy(() => import('@/components/tools/image-blur'));
 const WatermarkAdder = lazy(() => import('@/components/tools/watermark-adder'));
+const RemoveBackground = lazy(() => import('@/components/tools/remove-background'));
 
 // Developer & Data Tools
 const ImageToBase64 = lazy(() => import('@/components/tools/image-to-base64'));
@@ -160,6 +161,7 @@ export const tools: Tool[] = [
   },
 
   // Category C: Editors & Manipulators
+  { slug: 'remove-background', name: 'Remove Background (AI)', description: 'Automatically remove the background from an image using AI.', category: 'editors-manipulators', component: RemoveBackground, keywords: ['background remover', 'transparent background', 'cutout'] },
   { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: ImageCropper },
   { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: ImageFlipRotate },
   { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: RoundedCorners },

@@ -5,6 +5,7 @@ import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import imageCompression from 'browser-image-compression';
 import { Image, Font } from 'image-js';
+import { removeBackground } from '@imgly/background-removal';
 
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
@@ -101,6 +102,10 @@ self.onmessage = async (event) => {
 
       case 'meme-generator':
         await handleMemeGenerator(payload);
+        break;
+
+      case 'bg-remover':
+        await handleBackgroundRemoval(payload.file);
         break;
 
       default:
@@ -876,6 +881,10 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     
     postProgress(50, 'Rendering text...');
     
+    // --- KEY FIX: PERCENTAGE BASED SCALING ---
+    // textSize should be a number between 1 and 20 (roughly).
+    // If the user sends '10', the font will be 10% of the image width.
+    
     // Guard against 0 or missing values. Default to 10% of width.
     const percentage = (textSize && textSize > 0) ? textSize : 10;
     
@@ -970,4 +979,61 @@ function sendResult(blob: Blob, name: string) {
     fileName: name,
     resultUrl: url,
   });
+}
+
+/* ================================
+   Background Remover (AI / WASM)
+================================ */
+
+async function handleBackgroundRemoval(file: File) {
+    postProgress(5, 'Initializing AI Model...');
+    assertNotAborted();
+
+    try {
+        // Configuration for the AI
+        const config = {
+            // This enables progress tracking updates
+            progress: (key: string, current: number, total: number) => {
+                // key is usually 'fetch' (downloading model) or 'compute' (processing image)
+                
+                // Calculate percentage
+                // If total is 0 or undefined, we just guess a generic increment
+                const fraction = total ? (current / total) : 0;
+                let percent = Math.round(fraction * 100);
+
+                // Map the library's internal progress (0-100) to our UI progress (10-90)
+                // We keep it between 10 and 90 to leave room for loading/saving
+                const uiProgress = 10 + (percent * 0.8);
+                
+                let message = 'Processing...';
+                if (key.includes('fetch')) {
+                    message = `Downloading AI Model (${percent}%)...`;
+                } else if (key.includes('compute')) {
+                    message = `Removing Background (${percent}%)...`;
+                }
+
+                postProgress(uiProgress, message);
+            },
+            // Force output to PNG so transparency works
+            output: {
+                format: 'image/png',
+                quality: 0.8
+            }
+        };
+
+        // Run the AI
+        // note: 'blob' is returned directly by the library
+        const blob = await removeBackground(file, config);
+
+        postProgress(95, 'Finalizing...');
+        
+        // Send result back to main thread
+        sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_nobg.png'));
+
+    } catch (error: any) {
+        // Common error: Missing COOP/COEP headers (SharedArrayBuffer issues)
+        // or Network error downloading the model
+        console.error("BG Removal Error:", error);
+        throw new Error(`Background removal failed: ${error.message || error}`);
+    }
 }
