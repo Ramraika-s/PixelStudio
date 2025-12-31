@@ -3,6 +3,13 @@ import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler } from 'luci
 import { lazy } from 'react';
 
 const JpgToPng = lazy(() => import('@/components/tools/jpg-to-png'));
+const PngToJpg = lazy(() => import('@/components/tools/png-to-jpg'));
+const WebpToJpg = lazy(() => import('@/components/tools/webp-to-jpg'));
+const HeicToJpg = lazy(() => import('@/components/tools/heic-to-jpg'));
+const SvgToPng = lazy(() => import('@/components/tools/svg-to-png'));
+const ImageToPdf = lazy(() => import('@/components/tools/image-to-pdf'));
+const PdfToImage = lazy(() => import('@/components/tools/pdf-to-image'));
+const IcoConverter = lazy(() => import('@/components/tools/ico-converter'));
 const PassportPhotoMaker = lazy(() => import('@/components/tools/passport-photo-maker'));
 const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 
@@ -49,12 +56,14 @@ export const tools: Tool[] = [
     component: JpgToPng,
     keywords: ['jpg to png', 'image converter', 'convert jpg'],
   },
-  { slug: 'png-to-jpg', name: 'PNG to JPG', description: 'Convert PNG images to JPG format.', category: 'converters', component: PlaceholderTool },
-  { slug: 'webp-to-jpg', name: 'WebP to JPG', description: 'Convert WebP images to JPG format.', category: 'converters', component: PlaceholderTool },
-  { slug: 'heic-to-jpg', name: 'HEIC to JPG', description: 'Convert HEIC images to JPG format.', category: 'converters', component: PlaceholderTool },
-  { slug: 'svg-to-png', name: 'SVG to PNG', description: 'Convert SVG vectors to PNG images.', category: 'converters', component: PlaceholderTool },
-  { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: PlaceholderTool },
-  { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PlaceholderTool },
+  { slug: 'png-to-jpg', name: 'PNG to JPG', description: 'Convert PNG images to JPG format.', category: 'converters', component: PngToJpg },
+  { slug: 'webp-to-jpg', name: 'WebP to JPG', description: 'Convert WebP images to JPG format.', category: 'converters', component: WebpToJpg },
+  { slug: 'heic-to-jpg', name: 'HEIC to JPG', description: 'Convert HEIC images to JPG format.', category: 'converters', component: HeicToJpg },
+  { slug: 'svg-to-png', name: 'SVG to PNG', description: 'Convert SVG vectors to PNG images.', category: 'converters', component: SvgToPng },
+  { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: ImageToPdf },
+  { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PdfToImage },
+  { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: IcoConverter },
+
 
   // Category B: Resizers & Compressors
   { slug: 'image-compressor', name: 'Image Compressor', description: 'Reduce image file size without losing quality.', category: 'resizers-compressors', component: PlaceholderTool },
@@ -84,7 +93,6 @@ export const tools: Tool[] = [
   { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format and validate JSON data.', category: 'developer-data', component: PlaceholderTool },
