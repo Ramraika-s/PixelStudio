@@ -701,22 +701,29 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     
     postProgress(10, 'Loading main image...');
     
+    // 1. Load Main Image (Fast Native Bitmap)
     const mainBitmap = await createImageBitmap(file);
     const width = mainBitmap.width;
     const height = mainBitmap.height;
 
+    // 2. Setup Canvas
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
 
+    // Draw Main Image
     ctx.drawImage(mainBitmap, 0, 0);
 
+    // 3. Prepare Watermark
     postProgress(40, 'Processing watermark...');
     
+    // Set Opacity globally for the next drawing operation
+    // Ensure opacity is between 0 and 1
     ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
 
     let wmWidth = 0;
     let wmHeight = 0;
 
+    // MARGIN: 2% of the smallest dimension
     const margin = Math.min(width, height) * 0.02;
 
     if (watermarkType === 'text') {
@@ -755,10 +762,12 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         ctx.drawImage(wmBitmap, pos.x, pos.y, wmWidth, wmHeight);
     }
 
+    // Reset Alpha
     ctx.globalAlpha = 1.0;
 
     postProgress(90, 'Encoding output...');
     
+    // 4. Save
     const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
     
@@ -771,19 +780,21 @@ function calculatePosition(position: string, imgW: number, imgH: number, wmW: nu
     let x = 0;
     let y = 0;
 
+    // Horizontal
     if (position.toLowerCase().includes('left')) {
         x = margin;
     } else if (position.toLowerCase().includes('right')) {
         x = imgW - wmW - margin;
-    } else { 
+    } else { // Center
         x = (imgW - wmW) / 2;
     }
 
+    // Vertical
     if (position.toLowerCase().includes('top')) {
         y = margin;
     } else if (position.toLowerCase().includes('bottom')) {
         y = imgH - wmH - margin;
-    } else { 
+    } else { // Center
         y = (imgH - wmH) / 2;
     }
 
@@ -847,14 +858,10 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
     
-    // Draw the base image
     ctx.drawImage(bitmap, 0, 0);
     
     postProgress(50, 'Adding meme text...');
     
-    // Text Styling
-    // The textSize from UI is a relative unit (e.g., 4-20). We convert it to pixels.
-    // Let's say textSize 12 is ~1/10th of the image width.
     const fontSize = Math.max(20, Math.round(width * (textSize / 120)));
     ctx.font = `bold ${fontSize}px "Impact", "Arial Black", sans-serif`;
     ctx.fillStyle = 'white';
@@ -863,43 +870,58 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     ctx.textAlign = 'center';
     
     const margin = height * 0.05;
-    const maxWidth = width * 0.9; // 90% of image width for text
+    const maxWidth = width * 0.9;
 
-    // Helper function to wrap and draw text
     const drawText = (text: string, y: number, isBottom: boolean) => {
+        let lines: string[] = [];
         const words = text.toUpperCase().split(' ');
-        let line = '';
-        let lines = [];
+        let currentLine = words[0];
 
-        // Simple word wrapping
-        for (let i = 0; i < words.length; i++) {
-            const testLine = line + words[i] + ' ';
-            const metrics = ctx.measureText(testLine);
-            if (metrics.width > maxWidth && i > 0) {
-                lines.push(line);
-                line = words[i] + ' ';
+        for (let i = 1; i < words.length; i++) {
+            const word = words[i];
+            const testLine = currentLine + ' ' + word;
+            if (ctx.measureText(testLine).width > maxWidth) {
+                lines.push(currentLine);
+                currentLine = word;
             } else {
-                line = testLine;
+                currentLine = testLine;
             }
         }
-        lines.push(line);
+        lines.push(currentLine);
 
-        // Drawing logic
+        // Handle cases where a single word is too long
+        let finalLines: string[] = [];
+        lines.forEach(line => {
+            while (ctx.measureText(line).width > maxWidth) {
+                let temp = '';
+                for (let i = 0; i < line.length; i++) {
+                    if (ctx.measureText(temp + line[i]).width > maxWidth) {
+                        finalLines.push(temp);
+                        temp = line[i];
+                    } else {
+                        temp += line[i];
+                    }
+                }
+                line = temp; // The remainder
+            }
+            if (line) finalLines.push(line);
+        });
+        
+        lines = finalLines;
+
         const lineHeight = fontSize * 1.1;
         if (isBottom) {
-            // Draw lines from bottom up
             let currentY = y;
             for (let i = lines.length - 1; i >= 0; i--) {
-                const cleanLine = lines[i].trim();
-                ctx.strokeText(cleanLine, width / 2, currentY);
-                ctx.fillText(cleanLine, width / 2, currentY);
+                const line = lines[i].trim();
+                ctx.strokeText(line, width / 2, currentY);
+                ctx.fillText(line, width / 2, currentY);
                 currentY -= lineHeight;
             }
         } else {
-            // Draw lines from top down
             let currentY = y;
-            for (const l of lines) {
-                const cleanLine = l.trim();
+            for (const line of lines) {
+                const cleanLine = line.trim();
                 ctx.strokeText(cleanLine, width / 2, currentY);
                 ctx.fillText(cleanLine, width / 2, currentY);
                 currentY += lineHeight;
@@ -907,13 +929,11 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
         }
     };
 
-    // Draw Top Text
     if (topText) {
         ctx.textBaseline = 'top';
         drawText(topText, margin, false);
     }
     
-    // Draw Bottom Text
     if (bottomText) {
         ctx.textBaseline = 'bottom';
         drawText(bottomText, height - margin, true);
