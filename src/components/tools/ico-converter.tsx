@@ -20,7 +20,7 @@ type WorkerMessage = {
   error?: string;
 };
 
-const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256, 512];
 
 export default function IcoConverter() {
   const [file, setFile] = useState<File | null>(null);
