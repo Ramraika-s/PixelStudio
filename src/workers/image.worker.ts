@@ -615,57 +615,82 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
 
     postProgress(50, `Applying ${mode} blur...`);
     
-    // The sigma for gaussianFilter is what controls the blur amount. 
-    // It's not a 1:1 mapping with CSS blur radius, so we adjust. A sigma of radius/2 is a good approximation.
+    // CSS blur(radius) uses a sigma approx radius / 2
     const sigma = radius / 2;
 
     if (mode === 'global') {
         image = image.gaussianFilter({ sigma });
     } else {
+        // Create a blurred clone
         const blurred = image.clone().gaussianFilter({ sigma });
         
-        for (let x = 0; x < image.width; x++) {
-            for (let y = 0; y < image.height; y++) {
-                let mixFactor = 0;
+        const width = image.width;
+        const height = image.height;
+        const minDim = Math.min(width, height);
+        
+        // --- Calculate geometry constants outside the loop ---
+        
+        // Focus Mode:
+        // Use 'vignette' (0-1) to determine the size of the clear center.
+        // Lower vignette = larger clear area.
+        const focusClearRadius = minDim * (0.1 + (0.3 * (1 - vignette))); 
+        const focusFadeRadius = minDim * 0.2;
+
+        // Vignette Mode:
+        // Calculate max distance to corner for normalization
+        const vignetteOuter = Math.sqrt((width/2)**2 + (height/2)**2); 
+        // Adjust the start point of the blur based on intensity
+        const vignetteInner = vignetteOuter * (1 - (vignette * 0.8)); 
+
+        for (let x = 0; x < width; x++) {
+            for (let y = 0; y < height; y++) {
+                let mixFactor = 0; // 0 = original (clear), 1 = blurred
 
                 if (mode === 'vignette') {
-                    // This logic more closely resembles a radial gradient falloff.
-                    const dx = (x - image.width / 2) / (image.width / 2);
-                    const dy = (y - image.height / 2) / (image.height / 2);
+                    const dx = x - width / 2;
+                    const dy = y - height / 2;
                     const dist = Math.sqrt(dx * dx + dy * dy);
-                    const vignetteEnd = 1.0;
-                    const vignetteStart = vignetteEnd - (vignette * 1.5); // vignette from UI is 0-1
-                    mixFactor = (dist - vignetteStart) / (vignetteEnd - vignetteStart);
-                    mixFactor = Math.max(0, Math.min(1, mixFactor));
+                    
+                    if (dist < vignetteInner) mixFactor = 0;
+                    else mixFactor = (dist - vignetteInner) / (vignetteOuter - vignetteInner);
+
                 } else if (mode === 'focus') {
-                    const focusX = image.width * focus.x;
-                    const focusY = image.height * focus.y;
+                    const focusX = width * focus.x;
+                    const focusY = height * focus.y;
                     const dx = x - focusX;
                     const dy = y - focusY;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     
-                    // Define a clear center and a transition zone
-                    const focusRadius = Math.min(image.width, image.height) * 0.1; // 10% of smallest dimension is clear
-                    const blurStartRadius = focusRadius + (Math.min(image.width, image.height) * 0.05); // Transition starts
-                    const blurEndRadius = focusRadius + (Math.min(image.width, image.height) * 0.4); // Full blur
-                    
-                    if (dist > blurStartRadius) {
-                        mixFactor = (dist - blurStartRadius) / (blurEndRadius - blurStartRadius);
+                    if (dist < focusClearRadius) {
+                        mixFactor = 0;
+                    } else if (dist > focusClearRadius + focusFadeRadius) {
+                        mixFactor = 1;
+                    } else {
+                        mixFactor = (dist - focusClearRadius) / focusFadeRadius;
                     }
-                    mixFactor = Math.max(0, Math.min(1, mixFactor));
                 }
 
-                const originalPixel = image.getPixelXY(x, y);
-                const blurredPixel = blurred.getPixelXY(x, y);
+                // Clamp mixFactor to 0-1
+                mixFactor = Math.max(0, Math.min(1, mixFactor));
 
-                const finalPixel = [
-                    originalPixel[0] * (1 - mixFactor) + blurredPixel[0] * mixFactor,
-                    originalPixel[1] * (1 - mixFactor) + blurredPixel[1] * mixFactor,
-                    originalPixel[2] * (1 - mixFactor) + blurredPixel[2] * mixFactor,
-                    image.alpha ? originalPixel[3] : 255,
-                ];
-                
-                image.setPixelXY(x, y, finalPixel);
+                // Only write pixels that need modification
+                if (mixFactor > 0) {
+                    const originalPixel = image.getPixelXY(x, y);
+                    const blurredPixel = blurred.getPixelXY(x, y);
+                    
+                    // Linear Interpolation: original + (blurred - original) * mix
+                    const r = originalPixel[0] + (blurredPixel[0] - originalPixel[0]) * mixFactor;
+                    const g = originalPixel[1] + (blurredPixel[1] - originalPixel[1]) * mixFactor;
+                    const b = originalPixel[2] + (blurredPixel[2] - originalPixel[2]) * mixFactor;
+                    
+                    // Handle Alpha Channel if present (components = 4)
+                    if (image.components === 4) {
+                         const a = originalPixel[3] + (blurredPixel[3] - originalPixel[3]) * mixFactor;
+                         image.setPixelXY(x, y, [r, g, b, a]);
+                    } else {
+                         image.setPixelXY(x, y, [r, g, b]);
+                    }
+                }
             }
         }
     }
