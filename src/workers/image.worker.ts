@@ -496,36 +496,44 @@ async function handleImageFlipRotate(file: File, rotation: number, flipH: boolea
 async function handleRoundedCorners(file: File, radiusPercent: number) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
-    const image = await Image.load(buffer);
+    let image = await Image.load(buffer);
     
+    if (image.components !== 4) {
+        image = image.rgba8();
+    }
+
     postProgress(50, `Applying rounded corners...`);
-    const radius = Math.min(image.width, image.height) * (radiusPercent / 100);
+    const width = image.width;
+    const height = image.height;
     
-    const mask = new Image(image.width, image.height, { kind: 'GREY' });
-    
-    // This is a manual implementation of a rounded rectangle
-    for (let y = 0; y < mask.height; y++) {
-        for (let x = 0; x < mask.width; x++) {
-             if (
-                (x > radius && x < mask.width - radius) ||
-                (y > radius && y < mask.height - radius) ||
-                (Math.pow(x - radius, 2) + Math.pow(y - radius, 2) < Math.pow(radius, 2)) ||
-                (Math.pow(x - (mask.width - radius - 1), 2) + Math.pow(y - radius, 2) < Math.pow(radius, 2)) ||
-                (Math.pow(x - radius, 2) + Math.pow(y - (mask.height - radius - 1), 2) < Math.pow(radius, 2)) ||
-                (Math.pow(x - (mask.width - radius - 1), 2) + Math.pow(y - (mask.height - radius - 1), 2) < Math.pow(radius, 2))
-            ) {
-                mask.setPixelXY(x, y, [255]);
-            } else {
-                mask.setPixelXY(x, y, [0]);
+    const radius = Math.min(width, height) * (radiusPercent / 100);
+    const radiusSq = radius * radius;
+
+    for (let x = 0; x < width; x++) {
+        for (let y = 0; y < height; y++) {
+            let isTransparent = false;
+
+            if (x < radius && y < radius) {
+                if ((x - radius) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
+            }
+            else if (x >= width - radius && y < radius) {
+                if ((x - (width - radius)) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
+            }
+            else if (x < radius && y >= height - radius) {
+                if ((x - radius) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
+            }
+            else if (x >= width - radius && y >= height - radius) {
+                if ((x - (width - radius)) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
+            }
+
+            if (isTransparent) {
+                image.setValueXY(x, y, 3, 0);
             }
         }
     }
 
-    const greyMask = mask.grey();
-    const rounded = image.mask({ mask: greyMask });
-    
     postProgress(90, 'Encoding image...');
-    const outputBuffer = await rounded.toBuffer('png');
+    const outputBuffer = await image.toBuffer('png');
     const blob = new Blob([outputBuffer], { type: 'image/png' });
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
 }
@@ -591,7 +599,7 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         const canvas = new OffscreenCanvas(fontSize * text.length, fontSize * 1.5);
         const ctx = canvas.getContext('2d')!;
         ctx.font = `${fontSize}px sans-serif`;
-        ctx.fillStyle = 'rgba(255, 255, 255, ${options.opacity})';
+        ctx.fillStyle = `rgba(255, 255, 255, ${options.opacity})`;
         ctx.fillText(text, 0, fontSize);
         
         const textBlob = await canvas.convertToBlob({ type: 'image/png' });
