@@ -34,6 +34,8 @@ const QrCodeGenerator = lazy(() => import('@/components/tools/qr-code-generator'
 const QrCodeScanner = lazy(() => import('@/components/tools/qr-code-scanner'));
 const JsonFormatter = lazy(() => import('@/components/tools/json-formatter'));
 const SvgOptimizer = lazy(() => import('@/components/tools/svg-optimizer'));
+const MemeGenerator = lazy(() => import('@/components/tools/meme-generator'));
+const EmojiToImage = lazy(() => import('@/components/tools/emoji-to-image'));
 const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 
 
@@ -176,8 +178,8 @@ export const tools: Tool[] = [
   { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use by removing redundant data.', category: 'developer-data', component: SvgOptimizer },
 
   // Category E: Fun / Social
-  { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: PlaceholderTool },
-  { slug: 'emoji-to-image', name: 'Emoji to Image', description: 'Convert an emoji into a high-resolution image.', category: 'fun-social', component: PlaceholderTool },
+  { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: MemeGenerator },
+  { slug: 'emoji-to-image', name: 'Emoji to Image', description: 'Convert an emoji into a high-resolution image.', category: 'fun-social', component: EmojiToImage },
 ];
 
 

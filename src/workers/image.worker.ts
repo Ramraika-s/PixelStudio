@@ -98,6 +98,10 @@ self.onmessage = async (event) => {
         await handleSvgOptimization(payload.file);
         break;
 
+      case 'meme-generator':
+        await handleMemeGenerator(payload);
+        break;
+
       default:
         throw new Error('Unknown tool');
     }
@@ -830,6 +834,59 @@ async function handleSvgOptimization(file: File) {
         originalSize: file.size,
         optimizedSize: blob.size,
     });
+}
+
+/* ================================
+   Fun & Social Tools
+================================ */
+
+async function handleMemeGenerator(payload: { file: File, topText: string, bottomText: string }) {
+    const { file, topText, bottomText } = payload;
+    postProgress(10, 'Loading image...');
+    
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = bitmap;
+    
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+    
+    // Draw the base image
+    ctx.drawImage(bitmap, 0, 0);
+    
+    postProgress(50, 'Adding meme text...');
+    
+    // Text Styling
+    const fontSize = Math.max(24, Math.round(width / 12));
+    ctx.font = `bold ${fontSize}px "Impact", "Arial Black", sans-serif`;
+    ctx.fillStyle = 'white';
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = Math.max(1, fontSize / 20);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    const margin = height * 0.05;
+
+    // Draw Top Text
+    if (topText) {
+        const top = topText.toUpperCase();
+        ctx.strokeText(top, width / 2, margin);
+        ctx.fillText(top, width / 2, margin);
+    }
+    
+    // Draw Bottom Text
+    if (bottomText) {
+        ctx.textBaseline = 'bottom';
+        const bottom = bottomText.toUpperCase();
+        ctx.strokeText(bottom, width / 2, height - margin);
+        ctx.fillText(bottom, width / 2, height - margin);
+    }
+
+    postProgress(90, 'Encoding meme...');
+
+    const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.9 });
+
+    sendResult(blob, `meme_${file.name}`);
 }
 
 
