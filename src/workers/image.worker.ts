@@ -858,93 +858,99 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
     
+    // Draw background
     ctx.drawImage(bitmap, 0, 0);
     
-    postProgress(50, 'Adding meme text...');
+    postProgress(50, 'Rendering text...');
     
-    const fontSize = Math.max(20, Math.round(width * (textSize / 120)));
-    ctx.font = `bold ${fontSize}px "Impact", "Arial Black", sans-serif`;
-    ctx.fillStyle = 'white';
-    ctx.strokeStyle = 'black';
-    ctx.lineWidth = Math.max(1, fontSize / 20);
-    ctx.textAlign = 'center';
-    
-    const margin = height * 0.05;
-    const maxWidth = width * 0.9;
+    // 1. CONSTANTS & CONFIG
+    // Normalize font size based on image width (approx 10% of width is standard)
+    // The 'textSize' payload is treated as a scaler (default 50 maps to ~10% width)
+    const baseFontSize = width * 0.1; 
+    const scaleFactor = (textSize || 50) / 50; 
+    const fontSize = Math.floor(baseFontSize * scaleFactor);
+    const lineHeight = fontSize * 1.2;
+    const padding = height * 0.05; // 5% padding from edges
+    const maxWidth = width - (padding * 2);
 
-    const drawText = (text: string, y: number, isBottom: boolean) => {
-        let lines: string[] = [];
-        const words = text.toUpperCase().split(' ');
+    // 2. FONT STYLING
+    ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Helvetica Neue", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#000000';
+    // 'round' ensures no sharp spikes on letters like 'A' or 'M'
+    ctx.lineJoin = 'round'; 
+    ctx.miterLimit = 2;
+    // Thicker stroke for classic meme look (usually 1/15 to 1/8 of font size)
+    ctx.lineWidth = fontSize / 8; 
+
+    // 3. TEXT WRAPPING HELPER (Deterministic)
+    const getLines = (text: string): string[] => {
+        if (!text) return [];
+        const words = text.toUpperCase().trim().split(/\s+/);
+        const lines: string[] = [];
         let currentLine = words[0];
 
         for (let i = 1; i < words.length; i++) {
             const word = words[i];
-            const testLine = currentLine + ' ' + word;
-            if (ctx.measureText(testLine).width > maxWidth) {
+            const width = ctx.measureText(currentLine + " " + word).width;
+            if (width < maxWidth) {
+                currentLine += " " + word;
+            } else {
                 lines.push(currentLine);
                 currentLine = word;
-            } else {
-                currentLine = testLine;
             }
         }
         lines.push(currentLine);
-
-        // Handle cases where a single word is too long
-        let finalLines: string[] = [];
-        lines.forEach(line => {
-            while (ctx.measureText(line).width > maxWidth) {
-                let temp = '';
-                for (let i = 0; i < line.length; i++) {
-                    if (ctx.measureText(temp + line[i]).width > maxWidth) {
-                        finalLines.push(temp);
-                        temp = line[i];
-                    } else {
-                        temp += line[i];
-                    }
-                }
-                line = temp; // The remainder
-            }
-            if (line) finalLines.push(line);
-        });
-        
-        lines = finalLines;
-
-        const lineHeight = fontSize * 1.1;
-        if (isBottom) {
-            let currentY = y;
-            for (let i = lines.length - 1; i >= 0; i--) {
-                const line = lines[i].trim();
-                ctx.strokeText(line, width / 2, currentY);
-                ctx.fillText(line, width / 2, currentY);
-                currentY -= lineHeight;
-            }
-        } else {
-            let currentY = y;
-            for (const line of lines) {
-                const cleanLine = line.trim();
-                ctx.strokeText(cleanLine, width / 2, currentY);
-                ctx.fillText(cleanLine, width / 2, currentY);
-                currentY += lineHeight;
-            }
-        }
+        return lines;
     };
 
+    // 4. DRAWING HELPER
+    const drawTextLines = (lines: string[], startY: number, alignBottom: boolean) => {
+        lines.forEach((line, index) => {
+            // Calculate Y position
+            // If alignBottom, we need to shift the whole block up so the last line sits at startY
+            let y;
+            if (alignBottom) {
+                 const totalBlockHeight = lines.length * lineHeight;
+                 // Start Y is the bottom anchor minus total height, plus current line offset
+                 y = (startY - totalBlockHeight) + (index * lineHeight);
+                 // Adjust for baseline (because we draw from top-left of the text)
+                 y += lineHeight * 0.8; // Approximate baseline fix
+            } else {
+                 y = startY + (index * lineHeight);
+            }
+
+            const x = width / 2;
+            
+            // Draw stroke first (behind)
+            ctx.strokeText(line, x, y);
+            // Draw fill second (on top)
+            ctx.fillText(line, x, y);
+        });
+    };
+
+    // 5. RENDER
+    // Ensure we reset baseline to standard alphabetic for consistent calculation
+    ctx.textBaseline = 'alphabetic'; 
+
     if (topText) {
-        ctx.textBaseline = 'top';
-        drawText(topText, margin, false);
+        const lines = getLines(topText);
+        // Start drawing from top padding + first line height offset
+        drawTextLines(lines, padding + fontSize, false);
     }
-    
+
     if (bottomText) {
-        ctx.textBaseline = 'bottom';
-        drawText(bottomText, height - margin, true);
+        const lines = getLines(bottomText);
+        // Anchor at the bottom padding
+        drawTextLines(lines, height - padding, true);
     }
 
     postProgress(90, 'Encoding meme...');
-
     const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.9 });
+    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
 
-    sendResult(blob, `meme_${file.name}`);
+    sendResult(blob, `meme_${file.name.replace(/\.[^/.]+$/, "")}.jpg`);
 }
 
 
