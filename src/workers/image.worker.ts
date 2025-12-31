@@ -687,77 +687,115 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
 
-
 async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'image', text?: string, watermarkImage?: File, options: any }) {
     const { file, watermarkType, text, watermarkImage, options } = payload;
     
     postProgress(10, 'Loading main image...');
-    const mainImageBuffer = await file.arrayBuffer();
-    const mainImage = await Image.load(mainImageBuffer);
     
-    let watermark;
+    // 1. Load Main Image (Fast Native Bitmap)
+    const mainBitmap = await createImageBitmap(file);
+    const width = mainBitmap.width;
+    const height = mainBitmap.height;
+
+    // 2. Setup Canvas
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+
+    // Draw Main Image
+    ctx.drawImage(mainBitmap, 0, 0);
+
+    // 3. Prepare Watermark
+    postProgress(40, 'Processing watermark...');
     
-    if (watermarkType === 'image' && watermarkImage) {
-        postProgress(20, 'Loading watermark image...');
-        const watermarkBuffer = await watermarkImage.arrayBuffer();
-        watermark = await Image.load(watermarkBuffer);
-    } else if (watermarkType === 'text' && text) {
-        postProgress(20, 'Creating text watermark...');
-        const fontSize = Math.round(mainImage.width * (options.size / 200));
-        const canvas = new OffscreenCanvas(fontSize * text.length, fontSize * 1.5);
-        const ctx = canvas.getContext('2d')!;
-        ctx.font = `${fontSize}px sans-serif`;
-        ctx.fillStyle = `rgba(255, 255, 255, ${options.opacity})`;
-        ctx.fillText(text, 0, fontSize);
+    // Set Opacity globally for the next drawing operation
+    // Ensure opacity is between 0 and 1
+    ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
+
+    let wmWidth = 0;
+    let wmHeight = 0;
+
+    // MARGIN: 2% of the smallest dimension
+    const margin = Math.min(width, height) * 0.02;
+
+    if (watermarkType === 'text') {
+        if (!text || text.trim() === '') {
+             throw new Error("Watermark text cannot be empty");
+        }
+
+        // Calculate Font Size
+        const baseSize = (options.size / 100) * width;
+        const fontSize = Math.max(10, Math.round(baseSize)); 
         
-        const textBlob = await canvas.convertToBlob({ type: 'image/png' });
-        const textBuffer = await textBlob.arrayBuffer();
-        watermark = await Image.load(textBuffer);
-    } else {
-        throw new Error('Invalid watermark configuration.');
+        ctx.font = `${fontSize}px sans-serif`;
+        ctx.fillStyle = 'white';
+        ctx.textBaseline = 'top';
+
+        // Measure Text to determine position
+        const metrics = ctx.measureText(text);
+        wmWidth = metrics.width;
+        wmHeight = fontSize * 1.2; // Approximate height
+
+        // Calculate Position
+        const pos = calculatePosition(options.position, width, height, wmWidth, wmHeight, margin);
+        
+        // Draw Text (with a tiny shadow for readability)
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 4;
+        ctx.fillText(text, pos.x, pos.y);
+
+    } else if (watermarkType === 'image' && watermarkImage) {
+        postProgress(50, 'Loading watermark image...');
+        const wmBitmap = await createImageBitmap(watermarkImage);
+        
+        // Calculate Size
+        wmWidth = Math.max(1, width * (options.size / 100));
+        
+        // Maintain Aspect Ratio
+        const ratio = wmBitmap.height / wmBitmap.width;
+        wmHeight = wmWidth * ratio;
+
+        // Calculate Position
+        const pos = calculatePosition(options.position, width, height, wmWidth, wmHeight, margin);
+
+        // Draw Image
+        ctx.drawImage(wmBitmap, pos.x, pos.y, wmWidth, wmHeight);
     }
+
+    // Reset Alpha
+    ctx.globalAlpha = 1.0;
+
+    postProgress(90, 'Encoding output...');
     
-    assertNotAborted();
-
-    postProgress(40, 'Resizing watermark...');
-    const watermarkSize = mainImage.width * (options.size / 100);
-    watermark = watermark.resize({ width: watermarkSize });
-
-    watermark.opacity(options.opacity);
-
-    postProgress(60, 'Positioning watermark...');
-    const position = getWatermarkPosition(mainImage, watermark, options.position);
-
-    postProgress(70, 'Applying watermark...');
-    // @ts-ignore
-    const watermarkedImage = mainImage.draw(watermark, { x: position.x, y: position.y, blend: 'add' });
-
-
-    postProgress(90, 'Encoding final image...');
-    const { blob } = await getOutputBlob(watermarkedImage, file.type);
+    // 4. Save
+    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
+    
+    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
+    
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_watermarked$1'));
 }
 
-function getWatermarkPosition(main: Image, watermark: Image, position: string): { x: number, y: number } {
-    let x, y;
-    const margin = Math.min(main.width, main.height) * 0.02; // 2% margin
+// Helper for positioning
+function calculatePosition(position: string, imgW: number, imgH: number, wmW: number, wmH: number, margin: number) {
+    let x = 0;
+    let y = 0;
 
-    // X position
-    if (position.includes('Right')) {
-        x = main.width - watermark.width - margin;
-    } else if (position.includes('Left')) {
+    // Horizontal
+    if (position.toLowerCase().includes('left')) {
         x = margin;
-    } else { // center
-        x = (main.width - watermark.width) / 2;
+    } else if (position.toLowerCase().includes('right')) {
+        x = imgW - wmW - margin;
+    } else { // Center
+        x = (imgW - wmW) / 2;
     }
 
-    // Y position
-    if (position.includes('bottom')) {
-        y = main.height - watermark.height - margin;
-    } else if (position.includes('top')) {
+    // Vertical
+    if (position.toLowerCase().includes('top')) {
         y = margin;
-    } else { // center
-        y = (main.height - watermark.height) / 2;
+    } else if (position.toLowerCase().includes('bottom')) {
+        y = imgH - wmH - margin;
+    } else { // Center
+        y = (imgH - wmH) / 2;
     }
 
     return { x, y };
