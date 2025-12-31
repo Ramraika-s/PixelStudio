@@ -40,6 +40,7 @@ export default function ImageCompressor() {
 
   const workerRef = useRef<Worker>();
   const [filePreview, setFilePreview] = useState<string | null>(null);
+  const originalSizeKB = useRef(0);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
@@ -68,6 +69,9 @@ export default function ImageCompressor() {
     if (file) {
       const url = URL.createObjectURL(file);
       setFilePreview(url);
+      originalSizeKB.current = file.size / 1024;
+      // Set a sensible default target size, e.g., 50% of original or max 500KB
+      setTargetSize(Math.min(originalSizeKB.current / 2, 500));
       return () => URL.revokeObjectURL(url);
     }
   }, [file]);
@@ -106,6 +110,7 @@ export default function ImageCompressor() {
     setResult(null);
     setError(null);
     setFilePreview(null);
+    originalSizeKB.current = 0;
   };
 
   const getReductionPercent = () => {
@@ -176,12 +181,17 @@ export default function ImageCompressor() {
                 </div>
               ) : (
                 <div className="grid w-full items-center gap-3">
-                    <Label htmlFor="target-size">Target Size (KB)</Label>
-                    <Input 
+                    <div className="flex justify-between items-center">
+                      <Label htmlFor="target-size">Target Size</Label>
+                      <span className="text-sm font-medium text-muted-foreground">{Math.round(targetSize)} KB</span>
+                    </div>
+                    <Slider
                       id="target-size"
-                      type="number"
-                      value={targetSize}
-                      onChange={(e) => setTargetSize(Number(e.target.value))}
+                      min={10}
+                      max={originalSizeKB.current}
+                      step={1}
+                      value={[targetSize]}
+                      onValueChange={(value) => setTargetSize(value[0])}
                     />
                 </div>
               )}
