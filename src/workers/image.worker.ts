@@ -33,7 +33,7 @@ self.onmessage = async (event) => {
         break;
       
       case 'ico-converter':
-        await handleIcoConversion(payload.file);
+        await handleIcoConversion(payload.file, payload.dimension);
         break;
 
       case 'passport-photo-maker':
@@ -109,19 +109,19 @@ async function handleImageConversion(tool: string, file: File) {
   sendResult(blob, name);
 }
 
-async function handleIcoConversion(file: File) {
+async function handleIcoConversion(file: File, dimension: number = 32) {
     postProgress(10, 'Preparing for ICO conversion...');
     assertNotAborted();
     
     const options = {
         maxSizeMB: 1,
-        maxWidthOrHeight: 32,
+        maxWidthOrHeight: dimension,
         useWebWorker: false, // Already in a worker
         alwaysKeepResolution: true,
         fileType: 'image/x-icon',
     };
 
-    postProgress(50, 'Converting to ICO...');
+    postProgress(50, `Converting to ${dimension}x${dimension} ICO...`);
     const icoBlob = await imageCompression(file, options);
     
     sendResult(icoBlob, file.name.replace(/\.[^.]+$/, '.ico'));

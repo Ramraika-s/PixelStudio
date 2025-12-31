@@ -8,6 +8,8 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, FileImage, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
+import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -18,6 +20,8 @@ type WorkerMessage = {
   error?: string;
 };
 
+const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+
 export default function IcoConverter() {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -25,6 +29,7 @@ export default function IcoConverter() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dimension, setDimension] = useState<number>(32);
   const workerRef = useRef<Worker>();
 
   useEffect(() => {
@@ -59,7 +64,7 @@ export default function IcoConverter() {
     setProgress(0);
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'ico-converter', payload: { file } });
+    workerRef.current?.postMessage({ tool: 'ico-converter', payload: { file, dimension } });
   };
 
   const handleReset = () => {
@@ -90,6 +95,21 @@ export default function IcoConverter() {
                 ({(file.size / 1024).toFixed(2)} KB)
               </p>
             </div>
+            <div className="grid w-full max-w-sm items-center gap-1.5">
+              <Label htmlFor="dimensions">ICO Dimensions</Label>
+               <Select value={String(dimension)} onValueChange={(value) => setDimension(Number(value))}>
+                <SelectTrigger id="dimensions">
+                  <SelectValue placeholder="Select ICO size" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ICO_SIZES.map(size => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size} x {size} pixels
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
                 <RefreshCw className="mr-2 h-4 w-4" /> Change File
@@ -118,12 +138,12 @@ export default function IcoConverter() {
         {result && (
           <div className="flex flex-col items-center gap-6">
             <h3 className="text-xl font-semibold">Conversion Successful!</h3>
-            <div className="relative w-full max-w-sm p-4 border rounded-lg">
+            <div className="relative p-4 border rounded-lg">
                 <Image
                     src={result.url}
                     alt="Converted ICO image"
-                    width={32}
-                    height={32}
+                    width={dimension}
+                    height={dimension}
                     className="rounded-md"
                 />
             </div>
