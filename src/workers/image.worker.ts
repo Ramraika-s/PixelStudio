@@ -589,7 +589,7 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
           [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
           [0, -sharpenFactor, 0]
         ];
-        image = image.convolve(kernel);
+        image = image.convolution(kernel);
     }
     
     postProgress(90, 'Encoding adjusted image...');
