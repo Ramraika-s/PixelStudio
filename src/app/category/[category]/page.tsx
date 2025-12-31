@@ -16,7 +16,8 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
-  const category = getCategoryBySlug(params.category);
+  const awaitedParams = await params;
+  const category = getCategoryBySlug(awaitedParams.category);
 
   if (!category) {
     return {};
@@ -28,9 +29,10 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   };
 }
 
-export default function CategoryPage({ params }: CategoryPageProps) {
-  const category = getCategoryBySlug(params.category);
-  const tools = getToolsByCategory(params.category);
+export default async function CategoryPage({ params }: CategoryPageProps) {
+  const awaitedParams = await params;
+  const category = getCategoryBySlug(awaitedParams.category);
+  const tools = getToolsByCategory(awaitedParams.category);
 
   if (!category) {
     notFound();
