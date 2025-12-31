@@ -557,18 +557,39 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
     let image = await Image.load(buffer);
 
     postProgress(50, `Applying adjustments...`);
-    // image-js brightness/contrast values are relative to 0 (-1 to 1) while CSS is relative to 1 (0 to 2)
-    // We adjust them here.
-    image = image.brightness(brightness - 1).contrast(contrast - 1);
-    
+
+    // Brightness/Contrast values from UI are 0-2, where 1 is no change.
+    const brightnessValue = (brightness - 1) * 255;
+    const contrastValue = contrast; // contrast is 0-2
+
+    const contrastFactor = (259 * (contrastValue * 255 - 128 + 255)) / (255 * (259 - (contrastValue * 255 - 128)));
+
+    for (let x = 0; x < image.width; x++) {
+        for (let y = 0; y < image.height; y++) {
+            const pixel = image.getPixelXY(x, y);
+
+            // Brightness
+            pixel[0] = Math.max(0, Math.min(255, pixel[0] + brightnessValue));
+            pixel[1] = Math.max(0, Math.min(255, pixel[1] + brightnessValue));
+            pixel[2] = Math.max(0, Math.min(255, pixel[2] + brightnessValue));
+
+            // Contrast
+            pixel[0] = Math.max(0, Math.min(255, contrastFactor * (pixel[0] - 128) + 128));
+            pixel[1] = Math.max(0, Math.min(255, contrastFactor * (pixel[1] - 128) + 128));
+            pixel[2] = Math.max(0, Math.min(255, contrastFactor * (pixel[2] - 128) + 128));
+            
+            image.setPixelXY(x, y, pixel);
+        }
+    }
+
     if (sharpen > 0) {
-      // A simple sharpen implementation
-      const kernel = [
-        [0, -sharpen, 0],
-        [-sharpen, 1 + 4 * sharpen, -sharpen],
-        [0, -sharpen, 0]
-      ];
-      image = image.convolve(kernel);
+        const sharpenFactor = sharpen / 2; // scale it down
+        const kernel = [
+          [0, -sharpenFactor, 0],
+          [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
+          [0, -sharpenFactor, 0]
+        ];
+        image = image.convolve(kernel);
     }
     
     postProgress(90, 'Encoding adjusted image...');
