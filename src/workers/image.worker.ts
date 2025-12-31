@@ -611,93 +611,77 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     const { file, mode, radius, vignette, focus } = payload;
     postProgress(10, 'Loading image...');
     
-    // 1. Use ImageBitmap - it's the native, fastest way to handle images in workers
+    // 1. createImageBitmap supports standard formats (JPEG, PNG, WebP, GIF, BMP, SVG)
     const bitmap = await createImageBitmap(file);
     const width = bitmap.width;
     const height = bitmap.height;
     
-    // 2. Setup OffscreenCanvas
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
 
     postProgress(40, 'Processing blur...');
 
-    // A. GLOBAL BLUR (Simplest case)
+    // A. GLOBAL BLUR
     if (mode === 'global') {
-        // Draw directly with a blur filter
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
     } 
-    
-    // B. FOCUS / VIGNETTE (Masking technique)
+    // B. FOCUS / VIGNETTE (Masking)
     else {
-        // Step 1: Draw the base SHARP image first
+        // Draw sharp base
         ctx.filter = 'none';
         ctx.drawImage(bitmap, 0, 0);
 
-        // Step 2: Draw the BLURRED version on top
-        // We do this in a separate "layer" (state save/restore not strictly needed but good practice)
+        // Draw blurred top layer
         ctx.save();
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
         ctx.restore();
 
-        // Step 3: "Cut out" the clear area using a Gradient Mask
-        // 'destination-out' means: "Existing content (the blurred layer) is kept where the new shape is TRANSPARENT, 
-        // and removed where the new shape is OPAQUE."
+        // Cut out the clear area
         ctx.globalCompositeOperation = 'destination-out';
 
         const maxDim = Math.max(width, height);
-        
         let gradient;
         
         if (mode === 'vignette') {
-            // Vignette: Center of image, size depends on 'vignette' intensity
-            // vignette = 0 (no vignette/all clear) -> large radius
-            // vignette = 1 (strong vignette) -> small radius
             const centerX = width / 2;
             const centerY = height / 2;
             const outerRadius = Math.sqrt((width/2)**2 + (height/2)**2);
-            // Adjust "clear" zone. 
             const clearRadius = outerRadius * (1 - Math.min(0.9, vignette)); 
 
             gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, outerRadius);
-            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Opaque (Erases blur -> Reveals sharp bottom)
-            // Determine where the fade starts. 
-            // We map the "clearRadius" to a position in the gradient (0 to 1)
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); 
             const stopPos = Math.max(0, Math.min(1, clearRadius / outerRadius));
             gradient.addColorStop(stopPos, 'rgba(0,0,0,1)'); 
-            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Edge: Transparent (Keeps blur)
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); 
 
         } else if (mode === 'focus') {
-            // Focus: Custom X/Y coordinates
             const centerX = width * focus.x;
             const centerY = height * focus.y;
-            
-            // Fixed pleasant focus size + variation by vignette slider if desired (or fixed)
-            // Let's use 'vignette' input to control focus size for flexibility
-            const focusSize = maxDim * (0.15 + (0.2 * (1 - vignette))); // 15% to 35% size
-            const feather = focusSize * 0.5; // Soft edge
+            const focusSize = maxDim * (0.15 + (0.2 * (1 - vignette)));
+            const feather = focusSize * 0.5; 
 
             gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, focusSize + feather);
-            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Erases blur (Sharp)
-            gradient.addColorStop(focusSize / (focusSize + feather), 'rgba(0,0,0,1)'); // Stay sharp until edge
-            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Outer: Keeps blur
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); 
+            gradient.addColorStop(focusSize / (focusSize + feather), 'rgba(0,0,0,1)'); 
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); 
         }
 
-        // Apply the "Erase" gradient
         ctx.fillStyle = gradient!;
         ctx.fillRect(0, 0, width, height);
-        
-        // Reset composite operation for safety
         ctx.globalCompositeOperation = 'source-over';
     }
 
     postProgress(90, 'Encoding output...');
     
-    // 3. Convert Canvas to Blob
-    // We try to respect the original format (png vs jpeg)
-    let mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    // 2. Determine Output Format
+    // We check if the input type is one the browser can write (png, jpeg, webp).
+    // If it's something obscure (like bmp or gif), we default to jpeg.
+    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
+
+    // 3. Save
     const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
 
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
