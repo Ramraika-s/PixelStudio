@@ -1,124 +1,89 @@
-// A simple image processing web worker
-
-// In a real-world scenario, you'd use a library like comlink to make this cleaner.
-// For simplicity, we'll use the standard postMessage API.
-
-// A mock image processing function.
-const processImage = (file, tool, onProgress) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const originalUrl = e.target.result;
-
-      // Simulate some processing time
-      onProgress(0, 'Starting processing...');
-      setTimeout(() => {
-        onProgress(25, 'Reading image data...');
-      }, 200);
-      setTimeout(() => {
-        onProgress(50, 'Applying conversion...');
-      }, 500);
-
-      const canvas = new OffscreenCanvas(1, 1);
-      const ctx = canvas.getContext('2d');
-      const img = new Image();
-
-      img.onload = () => {
-        canvas.width = img.width;
-        canvas.height = img.height;
-
-        if (tool === 'passport-photo-maker') {
-            // Target dimensions in pixels (3.5cm x 4.5cm at 300 DPI)
-            const targetWidth = 413;
-            const targetHeight = 531;
-            canvas.width = targetWidth;
-            canvas.height = targetHeight;
-            
-            // White background for passport photos
-            ctx.fillStyle = 'white';
-            ctx.fillRect(0, 0, targetWidth, targetHeight);
-
-            // Center-crop the image
-            const imgAspectRatio = img.width / img.height;
-            const targetAspectRatio = targetWidth / targetHeight;
-            let sx, sy, sWidth, sHeight;
-
-            if (imgAspectRatio > targetAspectRatio) {
-                sHeight = img.height;
-                sWidth = sHeight * targetAspectRatio;
-                sx = (img.width - sWidth) / 2;
-                sy = 0;
-            } else {
-                sWidth = img.width;
-                sHeight = sWidth / targetAspectRatio;
-                sx = 0;
-                sy = (img.height - sHeight) / 2;
-            }
-            
-            ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
-
-        } else {
-            ctx.drawImage(img, 0, 0);
-        }
-
-        onProgress(75, 'Encoding new format...');
-        
-        // For passport photo, convert to JPEG and compress. For others, PNG.
-        const outputMimeType = tool === 'passport-photo-maker' ? 'image/jpeg' : 'image/png';
-        const quality = tool === 'passport-photo-maker' ? 0.8 : undefined; // Adjust quality for size
-
-        canvas.convertToBlob({ type: outputMimeType, quality }).then(blob => {
-           // For passport photos, we need to check the size and re-compress if needed.
-           if (tool === 'passport-photo-maker' && blob.size > 20 * 1024) {
-               // Simple re-compression loop. A real app might use a more sophisticated algorithm.
-               let currentQuality = 0.7;
-               const recompress = () => {
-                   canvas.convertToBlob({ type: 'image/jpeg', quality: currentQuality }).then(newBlob => {
-                       if (newBlob.size > 20 * 1024 && currentQuality > 0.1) {
-                           currentQuality -= 0.1;
-                           recompress();
-                       } else if (newBlob.size > 20 * 1024) {
-                           reject(new Error('Could not compress image under 20KB. Try a smaller or less complex image.'));
-                       } else {
-                           onProgress(100, 'Finalizing...');
-                           const resultUrl = URL.createObjectURL(newBlob);
-                           resolve(resultUrl);
-                       }
-                   });
-               };
-               recompress();
-           } else {
-                onProgress(100, 'Finalizing...');
-                const resultUrl = URL.createObjectURL(blob);
-                resolve(resultUrl);
-           }
-        }).catch(err => reject(err));
-      };
-      
-      img.onerror = () => reject(new Error('Failed to load image for processing.'));
-      img.src = originalUrl;
-    };
-    reader.onerror = () => reject(new Error('Failed to read the file.'));
-    reader.readAsDataURL(file);
-  });
-};
-
 
 self.onmessage = async (event) => {
   const { tool, file } = event.data;
 
-  const onProgress = (progress, message) => {
-    self.postMessage({ type: 'progress', progress, message });
-  };
-
   try {
-    const resultUrl = await processImage(file, tool, onProgress);
-    const originalFileName = file.name.split('.').slice(0, -1).join('.');
-    const newExtension = tool === 'passport-photo-maker' ? 'jpg' : 'png';
-    const newFileName = `${originalFileName}_processed.${newExtension}`;
-
-    self.postMessage({ type: 'result', resultUrl, fileName: newFileName });
+    if (tool === 'jpg-to-png') {
+      await handleJpgToPng(file);
+    } else if (tool === 'passport-photo-maker') {
+      await handlePassportPhoto(file);
+    }
   } catch (error) {
     self.postMessage({ type: 'error', error: error.message });
   }
 };
+
+async function handleJpgToPng(file) {
+  self.postMessage({ type: 'progress', progress: 10, message: 'Reading file...' });
+  
+  const imageBitmap = await createImageBitmap(file);
+  const { width, height } = imageBitmap;
+
+  self.postMessage({ type: 'progress', progress: 50, message: 'Converting to PNG...' });
+
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(imageBitmap, 0, 0);
+
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  const resultUrl = URL.createObjectURL(blob);
+  const fileName = file.name.replace(/\.(jpg|jpeg)$/i, '.png');
+
+  self.postMessage({ type: 'progress', progress: 100, message: 'Done!' });
+  self.postMessage({ type: 'result', resultUrl, fileName });
+}
+
+
+async function handlePassportPhoto(file) {
+    self.postMessage({ type: 'progress', progress: 10, message: 'Reading photo...' });
+
+    const imageBitmap = await createImageBitmap(file);
+
+    // Standard passport photo aspect ratio: 3.5cm x 4.5cm -> 3.5 / 4.5 = 0.777...
+    const targetAspectRatio = 3.5 / 4.5;
+    const targetWidth = 413; // 3.5cm at 300 DPI
+    const targetHeight = 531; // 4.5cm at 300 DPI
+
+    let srcX = 0, srcY = 0, srcWidth = imageBitmap.width, srcHeight = imageBitmap.height;
+    const currentAspectRatio = imageBitmap.width / imageBitmap.height;
+
+    self.postMessage({ type: 'progress', progress: 30, message: 'Cropping to aspect ratio...' });
+    if (currentAspectRatio > targetAspectRatio) {
+        // Image is wider than target
+        srcWidth = imageBitmap.height * targetAspectRatio;
+        srcX = (imageBitmap.width - srcWidth) / 2;
+    } else {
+        // Image is taller than target
+        srcHeight = imageBitmap.width / targetAspectRatio;
+        srcY = (imageBitmap.height - srcHeight) / 2;
+    }
+
+    const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+    const ctx = canvas.getContext('2d');
+
+    ctx.drawImage(imageBitmap, srcX, srcY, srcWidth, srcHeight, 0, 0, targetWidth, targetHeight);
+
+    self.postMessage({ type: 'progress', progress: 70, message: 'Compressing image...' });
+
+    // Aggressive compression to get under 20KB
+    let quality = 0.8;
+    let blob;
+
+    for (let i = 0; i < 10; i++) {
+        blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: quality });
+        if (blob.size < 20 * 1024) {
+            break;
+        }
+        quality -= 0.08;
+    }
+
+    if (blob.size >= 20 * 1024) {
+        throw new Error(`Could not compress the image under 20KB. Final size: ${(blob.size / 1024).toFixed(1)}KB.`);
+    }
+
+    const resultUrl = URL.createObjectURL(blob);
+    const fileName = `passport_photo_${file.name.split('.')[0]}.jpg`;
+
+    self.postMessage({ type: 'progress', progress: 100, message: 'Done!' });
+    self.postMessage({ type: 'result', resultUrl, fileName });
+}
