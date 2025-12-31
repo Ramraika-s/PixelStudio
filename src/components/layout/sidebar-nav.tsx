@@ -1,0 +1,49 @@
+"use client";
+
+import { usePathname } from 'next/navigation';
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+} from '@/components/ui/sidebar';
+import { categories, getToolsByCategory } from '@/config/tools';
+import Link from 'next/link';
+
+export default function SidebarNav() {
+  const pathname = usePathname();
+
+  return (
+    <div className="w-full">
+      {categories.map((category) => {
+        const toolsInCategory = getToolsByCategory(category.slug);
+        if (toolsInCategory.length === 0) return null;
+
+        return (
+          <SidebarGroup key={category.slug}>
+            <SidebarGroupLabel className="flex items-center gap-2">
+              <category.icon />
+              {category.name}
+            </SidebarGroupLabel>
+            <SidebarMenu>
+              {toolsInCategory.map((tool) => (
+                <SidebarMenuItem key={tool.slug}>
+                  <Link href={`/tools/${tool.slug}`} className="w-full" passHref>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname === `/tools/${tool.slug}`}
+                      tooltip={tool.name}
+                    >
+                      <span>{tool.name}</span>
+                    </SidebarMenuButton>
+                  </Link>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        );
+      })}
+    </div>
+  );
+}

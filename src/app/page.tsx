@@ -1,3 +1,47 @@
+import Link from 'next/link';
+import { categories } from '@/config/tools';
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { ArrowRight } from 'lucide-react';
+
 export default function Home() {
-  return <></>;
+  return (
+    <div className="flex-1 space-y-12">
+      <section className="text-center py-16 md:py-24 lg:py-32">
+        <div className="container mx-auto px-4">
+          <h1 className="text-4xl md:text-6xl font-bold tracking-tighter mb-4 font-headline">
+            Your All-in-One Digital Toolkit
+          </h1>
+          <p className="max-w-3xl mx-auto text-lg md:text-xl text-muted-foreground mb-8">
+            PixelStudio offers a suite of powerful, free, and privacy-focused tools. All processing happens in your browser, so your files are never uploaded to a server.
+          </p>
+        </div>
+      </section>
+
+      <section className="container mx-auto px-4">
+        <h2 className="text-3xl font-bold text-center mb-10 font-headline">
+          Explore Our Tools
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {categories.map((category) => (
+            <Link href={`/category/${category.slug}`} key={category.slug} className="group">
+              <Card className="h-full transition-all duration-300 ease-in-out group-hover:border-primary group-hover:shadow-lg group-hover:-translate-y-1">
+                <CardHeader>
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="flex items-center gap-3 mb-2">
+                        <category.icon className="h-8 w-8 text-primary" />
+                        <CardTitle className="font-headline">{category.name}</CardTitle>
+                      </div>
+                      <CardDescription>{category.description}</CardDescription>
+                    </div>
+                    <ArrowRight className="h-5 w-5 text-muted-foreground transition-transform duration-300 group-hover:translate-x-1 group-hover:text-primary" />
+                  </div>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
