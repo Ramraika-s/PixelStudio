@@ -246,7 +246,7 @@ export default function MemeGenerator() {
             <div className="md:w-2/3 w-full flex justify-center">
                 <div className="relative w-full max-w-md border rounded-lg overflow-hidden bg-black">
                     {/* Hidden image element to load the original file for the canvas */}
-                    <img ref={imageRef} src={filePreview || ''} alt="Meme source" className="hidden" />
+                    {filePreview && <img ref={imageRef} src={filePreview} alt="Meme source" className="hidden" />}
                     {/* The visible canvas for live preview */}
                     <canvas ref={previewCanvasRef} className="w-full h-auto" />
                 </div>
