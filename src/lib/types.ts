@@ -1,11 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ComponentType } from 'react';
+import type { ComponentType, LazyExoticComponent } from 'react';
 
 export type Tool = {
   slug: string;
   name: string;
   description: string;
-  component: ComponentType<any>;
+  component: LazyExoticComponent<ComponentType<any>>;
   category: string;
   keywords?: string[];
 };

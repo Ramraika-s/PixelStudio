@@ -1,47 +1,100 @@
 import type { Tool, ToolCategory } from '@/lib/types';
-import { Image as ImageIcon, Scissors, FileType } from 'lucide-react';
-import JpgToPng from '@/components/tools/jpg-to-png';
-import PassportPhotoMaker from '@/components/tools/passport-photo-maker';
+import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler } from 'lucide-react';
+import { lazy } from 'react';
+
+const JpgToPng = lazy(() => import('@/components/tools/jpg-to-png'));
+const PassportPhotoMaker = lazy(() => import('@/components/tools/passport-photo-maker'));
+const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 
 export const categories: ToolCategory[] = [
   {
-    name: 'Image Converters',
-    slug: 'image-converters',
-    icon: ImageIcon,
-    description: 'Convert images from one format to another with ease.',
+    name: 'Converters',
+    slug: 'converters',
+    icon: FileType,
+    description: 'Convert files from one format to another with ease.',
   },
   {
-    name: 'Image Editors',
-    slug: 'image-editors',
+    name: 'Resizers & Compressors',
+    slug: 'resizers-compressors',
+    icon: Ruler,
+    description: 'Adjust image dimensions and file sizes for any need.',
+  },
+  {
+    name: 'Editors & Manipulators',
+    slug: 'editors-manipulators',
     icon: Scissors,
     description: 'Edit and modify your images for various purposes.',
   },
   {
-    name: 'Document Tools',
-    slug: 'document-tools',
-    icon: FileType,
-    description: 'Tools for working with documents like PDF and others.',
+    name: 'Developer & Data Tools',
+    slug: 'developer-data',
+    icon: Code,
+    description: 'Handy tools for developers and data wrangling.',
+  },
+  {
+    name: 'Fun & Social',
+    slug: 'fun-social',
+    icon: Smile,
+    description: 'Create memes and other fun social media assets.',
   },
 ];
 
 export const tools: Tool[] = [
+  // Category A: Converters
   {
     slug: 'jpg-to-png',
     name: 'JPG to PNG Converter',
     description: 'High-quality client-side conversion of JPG images to PNG format.',
-    category: 'image-converters',
+    category: 'converters',
     component: JpgToPng,
     keywords: ['jpg to png', 'image converter', 'convert jpg'],
   },
+  { slug: 'png-to-jpg', name: 'PNG to JPG', description: 'Convert PNG images to JPG format.', category: 'converters', component: PlaceholderTool },
+  { slug: 'webp-to-jpg', name: 'WebP to JPG', description: 'Convert WebP images to JPG format.', category: 'converters', component: PlaceholderTool },
+  { slug: 'heic-to-jpg', name: 'HEIC to JPG', description: 'Convert HEIC images to JPG format.', category: 'converters', component: PlaceholderTool },
+  { slug: 'svg-to-png', name: 'SVG to PNG', description: 'Convert SVG vectors to PNG images.', category: 'converters', component: PlaceholderTool },
+  { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: PlaceholderTool },
+  { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PlaceholderTool },
+
+  // Category B: Resizers & Compressors
+  { slug: 'image-compressor', name: 'Image Compressor', description: 'Reduce image file size without losing quality.', category: 'resizers-compressors', component: PlaceholderTool },
   {
-    slug: 'passport-photo-maker',
+    slug: 'passport-photo-maker-india',
     name: 'Passport Photo Maker (India)',
-    description: 'Crop, resize, and compress images to Indian passport photo specifications.',
-    category: 'image-editors',
+    description: 'Crop, resize, and compress photos for Indian passport specs.',
+    category: 'resizers-compressors',
     component: PassportPhotoMaker,
     keywords: ['passport photo', 'india passport', 'photo resizer'],
   },
+  { slug: 'passport-photo-maker-us', name: 'Passport Photo Maker (US)', description: 'Create photos for US passport applications.', category: 'resizers-compressors', component: PlaceholderTool },
+  { slug: 'resize-for-instagram', name: 'Resize for Instagram', description: 'Quickly resize images for Instagram posts.', category: 'resizers-compressors', component: PlaceholderTool },
+  { slug: 'resize-for-youtube', name: 'Resize for YouTube', description: 'Create thumbnails and channel art for YouTube.', category: 'resizers-compressors', component: PlaceholderTool },
+  { slug: 'bulk-image-resizer', name: 'Bulk Image Resizer', description: 'Resize multiple images at once.', category: 'resizers-compressors', component: PlaceholderTool },
+
+  // Category C: Editors & Manipulators
+  { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'brightness-contrast', name: 'Brightness & Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: PlaceholderTool },
+  
+  // Category D: Developer & Data Tools
+  { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format and validate JSON data.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use.', category: 'developer-data', component: PlaceholderTool },
+
+  // Category E: Fun / Social
+  { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: PlaceholderTool },
+  { slug: 'emoji-to-image', name: 'Emoji to Image', description: 'Convert an emoji into a high-resolution image.', category: 'fun-social', component: PlaceholderTool },
 ];
+
 
 export function getToolsByCategory(categorySlug: string): Tool[] {
   return tools.filter((tool) => tool.category === categorySlug);
