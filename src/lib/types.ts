@@ -5,7 +5,7 @@ export type Tool = {
   slug: string;
   name: string;
   description: string;
-  component: LazyExoticComponent<ComponentType<any>>;
+  component: ComponentType<any> | LazyExoticComponent<ComponentType<any>>;
   category: string;
   keywords?: string[];
 };

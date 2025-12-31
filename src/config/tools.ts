@@ -1,6 +1,6 @@
 import type { Tool, ToolCategory } from '@/lib/types';
 import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler } from 'lucide-react';
-import { lazy } from 'react';
+import React, { lazy } from 'react';
 
 const JpgToPng = lazy(() => import('@/components/tools/jpg-to-png'));
 const PngToJpg = lazy(() => import('@/components/tools/png-to-jpg'));
@@ -66,6 +66,9 @@ const youtubePresets = [
     { name: 'Channel Icon', width: 800, height: 800 },
 ];
 
+const InstagramResizer = (props: any) => <ImageResizer {...props} presets={instagramPresets} defaultPreset='Square Post (1:1)' />;
+const YouTubeResizer = (props: any) => <ImageResizer {...props} presets={youtubePresets} defaultPreset='Video Thumbnail (16:9)' />;
+
 export const tools: Tool[] = [
   // Category A: Converters
   {
@@ -117,7 +120,7 @@ export const tools: Tool[] = [
     name: 'Resize for Instagram', 
     description: 'Quickly resize images for Instagram posts, stories, and reels.', 
     category: 'resizers-compressors', 
-    component: (props: any) => ImageResizer({...props, presets: instagramPresets, defaultPreset: 'Square Post (1:1)' }),
+    component: InstagramResizer,
     keywords: ['instagram resizer', 'social media image', 'post size'],
   },
   { 
@@ -125,7 +128,7 @@ export const tools: Tool[] = [
     name: 'Resize for YouTube', 
     description: 'Create thumbnails and channel art for YouTube.', 
     category: 'resizers-compressors',
-    component: (props: any) => ImageResizer({...props, presets: youtubePresets, defaultPreset: 'Video Thumbnail (16:9)' }),
+    component: YouTubeResizer,
     keywords: ['youtube thumbnail', 'channel art', 'video image'],
   },
   { 
