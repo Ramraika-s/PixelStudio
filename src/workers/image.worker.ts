@@ -87,7 +87,7 @@ self.onmessage = async (event) => {
         break;
       
       case 'image-blur':
-        await handleImageBlur(payload.file, payload.radius);
+        await handleImageBlur(payload);
         break;
 
       case 'watermark-adder':
@@ -558,9 +558,8 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
 
     postProgress(50, `Applying adjustments...`);
 
-    // Brightness/Contrast values from UI are 0-2, where 1 is no change.
     const brightnessValue = (brightness - 1) * 255;
-    const contrastValue = contrast; // contrast is 0-2
+    const contrastValue = contrast;
 
     const contrastFactor = (259 * (contrastValue * 255 - 128 + 255)) / (255 * (259 - (contrastValue * 255 - 128)));
 
@@ -568,12 +567,10 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
         for (let y = 0; y < image.height; y++) {
             const pixel = image.getPixelXY(x, y);
 
-            // Brightness
             pixel[0] = Math.max(0, Math.min(255, pixel[0] + brightnessValue));
             pixel[1] = Math.max(0, Math.min(255, pixel[1] + brightnessValue));
             pixel[2] = Math.max(0, Math.min(255, pixel[2] + brightnessValue));
 
-            // Contrast
             pixel[0] = Math.max(0, Math.min(255, contrastFactor * (pixel[0] - 128) + 128));
             pixel[1] = Math.max(0, Math.min(255, contrastFactor * (pixel[1] - 128) + 128));
             pixel[2] = Math.max(0, Math.min(255, contrastFactor * (pixel[2] - 128) + 128));
@@ -583,7 +580,7 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
     }
 
     if (sharpen > 0) {
-        const sharpenFactor = sharpen / 2; // scale it down
+        const sharpenFactor = sharpen / 2;
         const kernel = [
           [0, -sharpenFactor, 0],
           [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
@@ -597,13 +594,52 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_adjusted$1'));
 }
 
-async function handleImageBlur(file: File, radius: number) {
+async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette' | 'focus', radius: number, vignette: number, focus: {x:number, y:number} }) {
+    const { file, mode, radius, vignette, focus } = payload;
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
     let image = await Image.load(buffer);
 
-    postProgress(50, `Applying blur...`);
-    image = image.gaussianFilter({ sigma: radius });
+    postProgress(50, `Applying ${mode} blur...`);
+
+    if (mode === 'global') {
+        image = image.gaussianFilter({ sigma: radius });
+    } else {
+        const blurred = image.clone().gaussianFilter({ sigma: radius });
+        
+        for (let x = 0; x < image.width; x++) {
+            for (let y = 0; y < image.height; y++) {
+                let mixFactor = 0;
+
+                if (mode === 'vignette') {
+                    const dx = (x - image.width / 2) / (image.width / 2);
+                    const dy = (y - image.height / 2) / (image.height / 2);
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    mixFactor = Math.max(0, Math.min(1, (dist - (1 - vignette)) / vignette));
+                } else if (mode === 'focus') {
+                    const focusX = image.width * focus.x;
+                    const focusY = image.height * focus.y;
+                    const dx = x - focusX;
+                    const dy = y - focusY;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const focusRadius = Math.min(image.width, image.height) * 0.1;
+                    mixFactor = Math.max(0, Math.min(1, (dist - focusRadius) / (Math.min(image.width, image.height) * 0.4)));
+                }
+
+                const originalPixel = image.getPixelXY(x, y);
+                const blurredPixel = blurred.getPixelXY(x, y);
+
+                const finalPixel = [
+                    originalPixel[0] * (1 - mixFactor) + blurredPixel[0] * mixFactor,
+                    originalPixel[1] * (1 - mixFactor) + blurredPixel[1] * mixFactor,
+                    originalPixel[2] * (1 - mixFactor) + blurredPixel[2] * mixFactor,
+                    image.alpha ? originalPixel[3] : 255,
+                ];
+                
+                image.setPixelXY(x, y, finalPixel);
+            }
+        }
+    }
     
     postProgress(90, 'Encoding blurred image...');
     const { blob } = await getOutputBlob(image, file.type);
