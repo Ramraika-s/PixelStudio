@@ -498,6 +498,7 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     const buffer = await file.arrayBuffer();
     let image = await Image.load(buffer);
     
+    // 1. Ensure the image is RGBA (4 channels) so we can use transparency
     if (image.components !== 4) {
         image = image.rgba8();
     }
@@ -506,26 +507,33 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     const width = image.width;
     const height = image.height;
     
+    // Calculate radius in pixels based on the smallest dimension
     const radius = Math.min(width, height) * (radiusPercent / 100);
     const radiusSq = radius * radius;
 
+    // 2. Iterate over pixels to "cut" the corners
     for (let x = 0; x < width; x++) {
         for (let y = 0; y < height; y++) {
             let isTransparent = false;
 
+            // Top-Left Corner
             if (x < radius && y < radius) {
                 if ((x - radius) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
             }
+            // Top-Right Corner
             else if (x >= width - radius && y < radius) {
                 if ((x - (width - radius)) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
             }
+            // Bottom-Left Corner
             else if (x < radius && y >= height - radius) {
                 if ((x - radius) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
             }
+            // Bottom-Right Corner
             else if (x >= width - radius && y >= height - radius) {
                 if ((x - (width - radius)) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
             }
 
+            // 3. Set Alpha channel (index 3) to 0 if the pixel is outside the radius
             if (isTransparent) {
                 image.setValueXY(x, y, 3, 0);
             }
@@ -533,6 +541,7 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     }
 
     postProgress(90, 'Encoding image...');
+    // Must use PNG to preserve transparency
     const outputBuffer = await image.toBuffer('png');
     const blob = new Blob([outputBuffer], { type: 'image/png' });
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
@@ -558,8 +567,9 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
 
     postProgress(50, `Applying adjustments...`);
 
+    // Brightness/Contrast values from UI are 0-2, where 1 is no change.
     const brightnessValue = (brightness - 1) * 255;
-    const contrastValue = contrast;
+    const contrastValue = contrast; // contrast is 0-2
 
     const contrastFactor = (259 * (contrastValue * 255 - 128 + 255)) / (255 * (259 - (contrastValue * 255 - 128)));
 
@@ -567,10 +577,12 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
         for (let y = 0; y < image.height; y++) {
             const pixel = image.getPixelXY(x, y);
 
+            // Brightness
             pixel[0] = Math.max(0, Math.min(255, pixel[0] + brightnessValue));
             pixel[1] = Math.max(0, Math.min(255, pixel[1] + brightnessValue));
             pixel[2] = Math.max(0, Math.min(255, pixel[2] + brightnessValue));
 
+            // Contrast
             pixel[0] = Math.max(0, Math.min(255, contrastFactor * (pixel[0] - 128) + 128));
             pixel[1] = Math.max(0, Math.min(255, contrastFactor * (pixel[1] - 128) + 128));
             pixel[2] = Math.max(0, Math.min(255, contrastFactor * (pixel[2] - 128) + 128));
@@ -580,12 +592,13 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
     }
 
     if (sharpen > 0) {
-        const sharpenFactor = sharpen / 2;
+        const sharpenFactor = sharpen / 2; // scale it down
         const kernel = [
           [0, -sharpenFactor, 0],
           [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
           [0, -sharpenFactor, 0]
         ];
+        // FIX: Changed .convolve() to .convolution()
         image = image.convolution(kernel);
     }
     
@@ -601,29 +614,45 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     let image = await Image.load(buffer);
 
     postProgress(50, `Applying ${mode} blur...`);
+    
+    // The sigma for gaussianFilter is what controls the blur amount. 
+    // It's not a 1:1 mapping with CSS blur radius, so we adjust. A sigma of radius/2 is a good approximation.
+    const sigma = radius / 2;
 
     if (mode === 'global') {
-        image = image.gaussianFilter({ sigma: radius });
+        image = image.gaussianFilter({ sigma });
     } else {
-        const blurred = image.clone().gaussianFilter({ sigma: radius });
+        const blurred = image.clone().gaussianFilter({ sigma });
         
         for (let x = 0; x < image.width; x++) {
             for (let y = 0; y < image.height; y++) {
                 let mixFactor = 0;
 
                 if (mode === 'vignette') {
+                    // This logic more closely resembles a radial gradient falloff.
                     const dx = (x - image.width / 2) / (image.width / 2);
                     const dy = (y - image.height / 2) / (image.height / 2);
                     const dist = Math.sqrt(dx * dx + dy * dy);
-                    mixFactor = Math.max(0, Math.min(1, (dist - (1 - vignette)) / vignette));
+                    const vignetteEnd = 1.0;
+                    const vignetteStart = vignetteEnd - (vignette * 1.5); // vignette from UI is 0-1
+                    mixFactor = (dist - vignetteStart) / (vignetteEnd - vignetteStart);
+                    mixFactor = Math.max(0, Math.min(1, mixFactor));
                 } else if (mode === 'focus') {
                     const focusX = image.width * focus.x;
                     const focusY = image.height * focus.y;
                     const dx = x - focusX;
                     const dy = y - focusY;
                     const dist = Math.sqrt(dx * dx + dy * dy);
-                    const focusRadius = Math.min(image.width, image.height) * 0.1;
-                    mixFactor = Math.max(0, Math.min(1, (dist - focusRadius) / (Math.min(image.width, image.height) * 0.4)));
+                    
+                    // Define a clear center and a transition zone
+                    const focusRadius = Math.min(image.width, image.height) * 0.1; // 10% of smallest dimension is clear
+                    const blurStartRadius = focusRadius + (Math.min(image.width, image.height) * 0.05); // Transition starts
+                    const blurEndRadius = focusRadius + (Math.min(image.width, image.height) * 0.4); // Full blur
+                    
+                    if (dist > blurStartRadius) {
+                        mixFactor = (dist - blurStartRadius) / (blurEndRadius - blurStartRadius);
+                    }
+                    mixFactor = Math.max(0, Math.min(1, mixFactor));
                 }
 
                 const originalPixel = image.getPixelXY(x, y);
