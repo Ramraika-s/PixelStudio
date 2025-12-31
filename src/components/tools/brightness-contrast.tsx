@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, RefreshCw, TriangleAlert, Sun, Moon } from 'lucide-react';
+import { Download, RefreshCw, TriangleAlert, Sun, Moon, Wand } from 'lucide-react';
 import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Slider } from '../ui/slider';
@@ -27,8 +27,9 @@ export default function BrightnessContrast() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [brightness, setBrightness] = useState(0); 
-  const [contrast, setContrast] = useState(0); 
+  const [brightness, setBrightness] = useState(100); // 0-200, 100 is default
+  const [contrast, setContrast] = useState(100); // 0-200, 100 is default
+  const [sharpen, setSharpen] = useState(0); // 0-100
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const workerRef = useRef<Worker>();
@@ -74,7 +75,15 @@ export default function BrightnessContrast() {
     setProgress(0);
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'brightness-contrast', payload: { file, brightness, contrast } });
+    workerRef.current?.postMessage({ 
+        tool: 'brightness-contrast-sharpen', 
+        payload: { 
+            file, 
+            brightness: brightness / 100, // Convert to 0-2 range
+            contrast: contrast / 100,     // Convert to 0-2 range
+            sharpen: sharpen / 100,         // Convert to 0-1 range
+        } 
+    });
   };
 
   const handleReset = () => {
@@ -85,9 +94,15 @@ export default function BrightnessContrast() {
     setResult(null);
     setError(null);
     setFilePreview(null);
-    setBrightness(0);
-    setContrast(0);
+    setBrightness(100);
+    setContrast(100);
+    setSharpen(0);
   };
+  
+  const previewStyle = {
+    filter: `brightness(${brightness}%) contrast(${contrast}%)`,
+  };
+
 
   return (
     <Card>
@@ -117,13 +132,14 @@ export default function BrightnessContrast() {
 
         {file && !isProcessing && !result && (
           <div className="flex flex-col items-center gap-6">
-             <div className="relative w-full max-w-sm p-4 border rounded-lg">
+             <div className="relative w-full max-w-sm p-4 border rounded-lg overflow-hidden">
                 {filePreview && <Image
                     src={filePreview}
                     alt="Image to process"
                     width={400}
                     height={300}
-                    className="rounded-md object-contain"
+                    className="rounded-md object-contain transition-all duration-150"
+                    style={previewStyle}
                 />}
             </div>
             
@@ -131,13 +147,13 @@ export default function BrightnessContrast() {
               <div className="grid w-full items-center gap-3">
                 <div className="flex justify-between items-center">
                   <Label htmlFor="brightness">Brightness</Label>
-                  <span className="text-sm font-medium text-muted-foreground">{brightness.toFixed(1)}</span>
+                  <span className="text-sm font-medium text-muted-foreground">{brightness - 100}</span>
                 </div>
                 <Slider
                   id="brightness"
-                  min={-1}
-                  max={1}
-                  step={0.05}
+                  min={0}
+                  max={200}
+                  step={1}
                   value={[brightness]}
                   onValueChange={(value) => setBrightness(value[0])}
                 />
@@ -145,15 +161,29 @@ export default function BrightnessContrast() {
               <div className="grid w-full items-center gap-3">
                 <div className="flex justify-between items-center">
                   <Label htmlFor="contrast">Contrast</Label>
-                  <span className="text-sm font-medium text-muted-foreground">{contrast.toFixed(1)}</span>
+                  <span className="text-sm font-medium text-muted-foreground">{contrast - 100}</span>
                 </div>
                 <Slider
                   id="contrast"
-                  min={-1}
-                  max={1}
-                  step={0.05}
+                  min={0}
+                  max={200}
+                  step={1}
                   value={[contrast]}
                   onValueChange={(value) => setContrast(value[0])}
+                />
+              </div>
+              <div className="grid w-full items-center gap-3">
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="sharpen">Sharpness</Label>
+                  <span className="text-sm font-medium text-muted-foreground">{sharpen}</span>
+                </div>
+                <Slider
+                  id="sharpen"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={[sharpen]}
+                  onValueChange={(value) => setSharpen(value[0])}
                 />
               </div>
             </div>
@@ -163,7 +193,7 @@ export default function BrightnessContrast() {
                 <RefreshCw className="mr-2 h-4 w-4" /> Change Image
               </Button>
               <Button onClick={handleProcess}>
-                  <Sun className="mr-2" /> Apply Adjustments
+                  <Wand className="mr-2 h-4 w-4" /> Apply Adjustments
               </Button>
             </div>
           </div>

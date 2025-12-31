@@ -153,7 +153,7 @@ export const tools: Tool[] = [
   { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: ImageFlipRotate },
   { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: RoundedCorners },
   { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: GrayscaleFilter },
-  { slug: 'brightness-contrast', name: 'Brightness & Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: BrightnessContrast },
+  { slug: 'brightness-contrast-sharpen', name: 'Image Adjustments', description: 'Adjust brightness, contrast, and sharpness.', category: 'editors-manipulators', component: BrightnessContrast },
   { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: ImageBlur },
   { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: WatermarkAdder },
   

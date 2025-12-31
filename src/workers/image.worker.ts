@@ -82,8 +82,8 @@ self.onmessage = async (event) => {
         await handleGrayscale(payload.file);
         break;
 
-      case 'brightness-contrast':
-        await handleBrightnessContrast(payload.file, payload.brightness, payload.contrast);
+      case 'brightness-contrast-sharpen':
+        await handleBrightnessContrastSharpen(payload.file, payload.brightness, payload.contrast, payload.sharpen);
         break;
       
       case 'image-blur':
@@ -551,13 +551,25 @@ async function handleGrayscale(file: File) {
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_grayscale$1'));
 }
 
-async function handleBrightnessContrast(file: File, brightness: number, contrast: number) {
+async function handleBrightnessContrastSharpen(file: File, brightness: number, contrast: number, sharpen: number) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
     let image = await Image.load(buffer);
 
     postProgress(50, `Applying adjustments...`);
-    image = image.brightness(brightness).contrast(contrast);
+    // image-js brightness/contrast values are relative to 0 (-1 to 1) while CSS is relative to 1 (0 to 2)
+    // We adjust them here.
+    image = image.brightness(brightness - 1).contrast(contrast - 1);
+    
+    if (sharpen > 0) {
+      // A simple sharpen implementation
+      const kernel = [
+        [0, -sharpen, 0],
+        [-sharpen, 1 + 4 * sharpen, -sharpen],
+        [0, -sharpen, 0]
+      ];
+      image = image.convolve(kernel);
+    }
     
     postProgress(90, 'Encoding adjusted image...');
     const { blob } = await getOutputBlob(image, file.type);
@@ -573,7 +585,7 @@ async function handleImageBlur(file: File, radius: number) {
     image = image.blur({ radius });
     
     postProgress(90, 'Encoding blurred image...');
-    const { blob } = await getOutputblob(image, file.type);
+    const { blob } = await getOutputBlob(image, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
 
