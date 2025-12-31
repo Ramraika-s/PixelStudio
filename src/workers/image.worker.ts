@@ -603,7 +603,7 @@ async function handleImageBlur(file: File, radius: number) {
     let image = await Image.load(buffer);
 
     postProgress(50, `Applying blur...`);
-    image = image.blur({ radius });
+    image = image.gaussianFilter({ sigma: radius });
     
     postProgress(90, 'Encoding blurred image...');
     const { blob } = await getOutputBlob(image, file.type);
