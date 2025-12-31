@@ -1,3 +1,4 @@
+
 /// <reference lib="webworker" />
 
 import { PDFDocument } from 'pdf-lib';
@@ -700,19 +701,15 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     
     postProgress(10, 'Loading main image...');
     
-    // 1. Load Main Image (Fast Native Bitmap)
     const mainBitmap = await createImageBitmap(file);
     const width = mainBitmap.width;
     const height = mainBitmap.height;
 
-    // 2. Setup Canvas
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
 
-    // Draw Main Image
     ctx.drawImage(mainBitmap, 0, 0);
 
-    // 3. Prepare Watermark
     postProgress(40, 'Processing watermark...');
     
     ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
@@ -840,8 +837,8 @@ async function handleSvgOptimization(file: File) {
    Fun & Social Tools
 ================================ */
 
-async function handleMemeGenerator(payload: { file: File, topText: string, bottomText: string }) {
-    const { file, topText, bottomText } = payload;
+async function handleMemeGenerator(payload: { file: File, topText: string, bottomText: string, textSize: number }) {
+    const { file, topText, bottomText, textSize } = payload;
     postProgress(10, 'Loading image...');
     
     const bitmap = await createImageBitmap(file);
@@ -856,29 +853,70 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     postProgress(50, 'Adding meme text...');
     
     // Text Styling
-    const fontSize = Math.max(24, Math.round(width / 12));
+    // The textSize from UI is a relative unit (e.g., 4-20). We convert it to pixels.
+    // Let's say textSize 12 is ~1/10th of the image width.
+    const fontSize = Math.max(20, Math.round(width * (textSize / 120)));
     ctx.font = `bold ${fontSize}px "Impact", "Arial Black", sans-serif`;
     ctx.fillStyle = 'white';
     ctx.strokeStyle = 'black';
     ctx.lineWidth = Math.max(1, fontSize / 20);
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-
+    
     const margin = height * 0.05;
+    const maxWidth = width * 0.9; // 90% of image width for text
+
+    // Helper function to wrap and draw text
+    const drawText = (text: string, y: number, isBottom: boolean) => {
+        const words = text.toUpperCase().split(' ');
+        let line = '';
+        let lines = [];
+
+        // Simple word wrapping
+        for (let i = 0; i < words.length; i++) {
+            const testLine = line + words[i] + ' ';
+            const metrics = ctx.measureText(testLine);
+            if (metrics.width > maxWidth && i > 0) {
+                lines.push(line);
+                line = words[i] + ' ';
+            } else {
+                line = testLine;
+            }
+        }
+        lines.push(line);
+
+        // Drawing logic
+        const lineHeight = fontSize * 1.1;
+        if (isBottom) {
+            // Draw lines from bottom up
+            let currentY = y;
+            for (let i = lines.length - 1; i >= 0; i--) {
+                const cleanLine = lines[i].trim();
+                ctx.strokeText(cleanLine, width / 2, currentY);
+                ctx.fillText(cleanLine, width / 2, currentY);
+                currentY -= lineHeight;
+            }
+        } else {
+            // Draw lines from top down
+            let currentY = y;
+            for (const l of lines) {
+                const cleanLine = l.trim();
+                ctx.strokeText(cleanLine, width / 2, currentY);
+                ctx.fillText(cleanLine, width / 2, currentY);
+                currentY += lineHeight;
+            }
+        }
+    };
 
     // Draw Top Text
     if (topText) {
-        const top = topText.toUpperCase();
-        ctx.strokeText(top, width / 2, margin);
-        ctx.fillText(top, width / 2, margin);
+        ctx.textBaseline = 'top';
+        drawText(topText, margin, false);
     }
     
     // Draw Bottom Text
     if (bottomText) {
         ctx.textBaseline = 'bottom';
-        const bottom = bottomText.toUpperCase();
-        ctx.strokeText(bottom, width / 2, height - margin);
-        ctx.fillText(bottom, width / 2, height - margin);
+        drawText(bottomText, height - margin, true);
     }
 
     postProgress(90, 'Encoding meme...');
@@ -888,6 +926,7 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
 
     sendResult(blob, `meme_${file.name}`);
 }
+
 
 
 /* ================================

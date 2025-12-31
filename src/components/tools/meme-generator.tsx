@@ -11,6 +11,7 @@ import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Input } from '../ui/input';
+import { Slider } from '../ui/slider';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -31,6 +32,7 @@ export default function MemeGenerator() {
 
   const [topText, setTopText] = useState('');
   const [bottomText, setBottomText] = useState('');
+  const [textSize, setTextSize] = useState(12); // Default size
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const workerRef = useRef<Worker>();
@@ -78,7 +80,7 @@ export default function MemeGenerator() {
     setError(null);
     workerRef.current?.postMessage({ 
         tool: 'meme-generator', 
-        payload: { file, topText, bottomText } 
+        payload: { file, topText, bottomText, textSize } 
     });
   };
 
@@ -92,6 +94,7 @@ export default function MemeGenerator() {
     setFilePreview(null);
     setTopText('');
     setBottomText('');
+    setTextSize(12);
   };
   
   const memeTextStyle: React.CSSProperties = {
@@ -101,7 +104,9 @@ export default function MemeGenerator() {
     letterSpacing: '1px',
     textShadow: '2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 5px #000',
     wordBreak: 'break-word',
-    textAlign: 'center'
+    textAlign: 'center',
+    fontSize: `${textSize / 10}rem`, // Convert slider value to rem
+    lineHeight: 1.1,
   };
 
 
@@ -142,6 +147,13 @@ export default function MemeGenerator() {
                     <Label htmlFor="bottom-text">Bottom Text</Label>
                     <Input id="bottom-text" value={bottomText} onChange={(e) => setBottomText(e.target.value)} />
                 </div>
+                <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                        <Label htmlFor="text-size">Text Size</Label>
+                        <span className="text-sm text-muted-foreground">{textSize}</span>
+                    </div>
+                    <Slider id="text-size" min={4} max={20} step={1} value={[textSize]} onValueChange={v => setTextSize(v[0])} />
+                </div>
                 <div className="flex gap-4">
                     <Button onClick={handleReset} variant="outline" className="w-full">
                         <RefreshCw className="mr-2 h-4 w-4" /> Change
@@ -153,17 +165,17 @@ export default function MemeGenerator() {
             </div>
 
             <div className="md:w-2/3 w-full flex justify-center">
-                <div className="relative w-full max-w-md border rounded-lg overflow-hidden">
+                <div className="relative w-full max-w-md border rounded-lg overflow-hidden bg-black">
                     {filePreview && <Image
                         src={filePreview}
                         alt="Meme preview"
                         width={500}
                         height={500}
-                        className="w-full h-auto object-contain"
+                        className="w-full h-auto object-contain opacity-90"
                     />}
                     <div className="absolute inset-0 flex flex-col justify-between p-[5%] pointer-events-none">
-                        <p className="text-4xl md:text-5xl" style={memeTextStyle}>{topText}</p>
-                        <p className="text-4xl md:text-5xl" style={memeTextStyle}>{bottomText}</p>
+                        <div style={memeTextStyle}>{topText}</div>
+                        <div style={memeTextStyle}>{bottomText}</div>
                     </div>
                 </div>
             </div>
