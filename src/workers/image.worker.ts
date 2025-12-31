@@ -614,86 +614,86 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     const buffer = await file.arrayBuffer();
     let image = await Image.load(buffer);
 
-    postProgress(50, `Applying ${mode} blur...`);
+    postProgress(40, `Calculating blur (Mode: ${mode})...`);
     
-    // Calculate Sigma
-    // We ensure a minimum sigma of 1.0 if radius > 0 to ensure effect is visible
+    // CSS blur radius approximates to sigma = radius / 2.
+    // We ensure a minimum sigma of 1.0 so the operation actually does something if radius > 0.
     const sigma = Math.max(radius / 2, 1.0);
 
     if (mode === 'global') {
+        // Global is optimized: just replace the image with the filtered version
         image = image.gaussianFilter({ sigma });
     } else {
-        // Create a blurred clone
+        // For partial blurs, we calculate a full blur first, then mix it based on geometry
         const blurred = image.clone().gaussianFilter({ sigma });
         
         const width = image.width;
         const height = image.height;
+        const channels = image.channels; // 3 for RGB, 4 for RGBA
+        const data = image.data; // Raw buffer of the original
+        const blurredData = blurred.data; // Raw buffer of the blurred version
+
+        // Geometry Constants
         const minDim = Math.min(width, height);
-        const hasAlpha = image.components === 4;
-        
-        // --- Calculate geometry constants ---
-        
-        // Focus Mode:
         const focusClearRadius = minDim * (0.1 + (0.3 * (1 - vignette))); 
         const focusFadeRadius = minDim * 0.2;
-
-        // Vignette Mode:
+        
         const vignetteOuter = Math.sqrt((width/2)**2 + (height/2)**2); 
-        const vignetteInner = vignetteOuter * (1 - (vignette * 0.8)); 
+        const vignetteInner = vignetteOuter * (1 - (vignette * 0.9)); // Increased factor slightly to ensure effect is visible
 
-        for (let x = 0; x < width; x++) {
-            for (let y = 0; y < height; y++) {
-                let mixFactor = 0; // 0 = original, 1 = blurred
+        const centerX = width * (mode === 'focus' ? focus.x : 0.5);
+        const centerY = height * (mode === 'focus' ? focus.y : 0.5);
+
+        postProgress(60, 'Applying mask...');
+
+        // Direct Buffer Access Loop (Significantly faster and more reliable)
+        for (let y = 0; y < height; y++) {
+            // Check for abort every row to keep UI responsive
+            if (y % 100 === 0) assertNotAborted();
+
+            for (let x = 0; x < width; x++) {
+                let mixFactor = 0;
 
                 if (mode === 'vignette') {
-                    const dx = x - width / 2;
-                    const dy = y - height / 2;
+                    const dx = x - centerX;
+                    const dy = y - centerY;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     
-                    if (dist < vignetteInner) mixFactor = 0;
-                    else mixFactor = (dist - vignetteInner) / (vignetteOuter - vignetteInner);
-
+                    if (dist >= vignetteInner) {
+                        mixFactor = (dist - vignetteInner) / (vignetteOuter - vignetteInner);
+                    }
                 } else if (mode === 'focus') {
-                    const focusX = width * focus.x;
-                    const focusY = height * focus.y;
-                    const dx = x - focusX;
-                    const dy = y - focusY;
+                    const dx = x - centerX;
+                    const dy = y - centerY;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     
-                    if (dist < focusClearRadius) {
-                        mixFactor = 0;
-                    } else if (dist > focusClearRadius + focusFadeRadius) {
-                        mixFactor = 1;
-                    } else {
-                        mixFactor = (dist - focusClearRadius) / focusFadeRadius;
+                    if (dist > focusClearRadius) {
+                        if (dist > focusClearRadius + focusFadeRadius) {
+                            mixFactor = 1;
+                        } else {
+                            mixFactor = (dist - focusClearRadius) / focusFadeRadius;
+                        }
                     }
                 }
 
-                // Clamp mixFactor to 0-1
-                mixFactor = Math.max(0, Math.min(1, mixFactor));
-
-                // Only update pixels that need blurring
                 if (mixFactor > 0) {
-                    const originalPixel = image.getPixelXY(x, y);
-                    const blurredPixel = blurred.getPixelXY(x, y);
+                    mixFactor = Math.min(1, mixFactor); // Clamp to 1
                     
-                    // Simple Linear Interpolation
-                    const r = originalPixel[0] + (blurredPixel[0] - originalPixel[0]) * mixFactor;
-                    const g = originalPixel[1] + (blurredPixel[1] - originalPixel[1]) * mixFactor;
-                    const b = originalPixel[2] + (blurredPixel[2] - originalPixel[2]) * mixFactor;
-                    
-                    if (hasAlpha) {
-                         const a = originalPixel[3] + (blurredPixel[3] - originalPixel[3]) * mixFactor;
-                         image.setPixelXY(x, y, [r, g, b, a]);
-                    } else {
-                         image.setPixelXY(x, y, [r, g, b]);
+                    // Index in the 1D array
+                    const ptr = (y * width + x) * channels;
+
+                    // Interpolate every channel
+                    for (let c = 0; c < channels; c++) {
+                        // value = original + (blurred - original) * mix
+                        const val = data[ptr + c] + (blurredData[ptr + c] - data[ptr + c]) * mixFactor;
+                        data[ptr + c] = val;
                     }
                 }
             }
         }
     }
     
-    postProgress(90, 'Encoding blurred image...');
+    postProgress(90, 'Encoding output...');
     const { blob } = await getOutputBlob(image, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
