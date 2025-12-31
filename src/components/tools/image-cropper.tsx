@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,8 +8,6 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, RefreshCw, TriangleAlert, Scissors } from 'lucide-react';
 import Image from 'next/image';
-import { Label } from '../ui/label';
-import { Input } from '../ui/input';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -20,6 +18,15 @@ type WorkerMessage = {
   error?: string;
 };
 
+type InteractionState = {
+  active: boolean;
+  type: 'move' | 'resize' | null;
+  handle: 'br' | 'bl' | 'tr' | 'tl' | null;
+  startX: number;
+  startY: number;
+  startCrop: { x: number; y: number; width: number; height: number; };
+};
+
 export default function ImageCropper() {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -28,10 +35,15 @@ export default function ImageCropper() {
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   
-  const [crop, setCrop] = useState({ x: 10, y: 10, width: 80, height: 80 }); // As percentages
+  const [crop, setCrop] = useState({ x: 10, y: 10, width: 80, height: 80 });
   const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
 
   const workerRef = useRef<Worker>();
+  const imageContainerRef = useRef<HTMLDivElement>(null);
+  const interactionRef = useRef<InteractionState>({ 
+    active: false, type: null, handle: null, startX: 0, startY: 0, startCrop: crop 
+  });
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
@@ -63,11 +75,108 @@ export default function ImageCropper() {
       return () => URL.revokeObjectURL(url);
     }
   }, [file]);
+  
+  useEffect(() => {
+    const handleMouseUp = () => {
+      interactionRef.current.active = false;
+    };
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => window.removeEventListener('mouseup', handleMouseUp);
+  }, []);
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
     handleReset();
     setFile(acceptedFiles[0]);
   };
+  
+  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = e.currentTarget;
+    const container = imageContainerRef.current;
+    if (container) {
+      const { width, height } = container.getBoundingClientRect();
+      const aspectRatio = naturalWidth / naturalHeight;
+      if (width / aspectRatio <= height) {
+        setImageSize({ width: width, height: width / aspectRatio });
+      } else {
+        setImageSize({ width: height * aspectRatio, height: height });
+      }
+    }
+  };
+
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle?: 'br' | 'bl' | 'tr' | 'tl') => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    interactionRef.current = {
+      active: true,
+      type: handle ? 'resize' : 'move',
+      handle: handle || null,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCrop: { ...crop },
+    };
+  };
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!interactionRef.current.active || !imageContainerRef.current) return;
+    
+    const { startX, startY, type, handle, startCrop } = interactionRef.current;
+    const { width: containerWidth, height: containerHeight } = imageContainerRef.current.getBoundingClientRect();
+
+    const dx = ((e.clientX - startX) / containerWidth) * 100;
+    const dy = ((e.clientY - startY) / containerHeight) * 100;
+
+    let newCrop = { ...startCrop };
+    
+    if (type === 'move') {
+      newCrop.x = Math.max(0, Math.min(100 - newCrop.width, startCrop.x + dx));
+      newCrop.y = Math.max(0, Math.min(100 - newCrop.height, startCrop.y + dy));
+    } else if (type === 'resize' && handle) {
+        if (handle.includes('r')) {
+            newCrop.width = Math.min(100 - startCrop.x, startCrop.width + dx);
+        }
+        if (handle.includes('l')) {
+            newCrop.width = Math.min(startCrop.x + startCrop.width, startCrop.width - dx);
+            newCrop.x = startCrop.x + dx;
+        }
+        if (handle.includes('b')) {
+            newCrop.height = Math.min(100 - startCrop.y, startCrop.height + dy);
+        }
+        if (handle.includes('t')) {
+            newCrop.height = Math.min(startCrop.y + startCrop.height, startCrop.height - dy);
+            newCrop.y = startCrop.y + dy;
+        }
+        
+        if (newCrop.width < 5) {
+            newCrop.width = 5;
+            newCrop.x = handle.includes('l') ? startCrop.x + startCrop.width - 5 : startCrop.x;
+        }
+        if (newCrop.height < 5) {
+            newCrop.height = 5;
+            newCrop.y = handle.includes('t') ? startCrop.y + startCrop.height - 5 : startCrop.y;
+        }
+    }
+
+    setCrop(newCrop);
+  }, []);
+
+  useEffect(() => {
+    const container = imageContainerRef.current;
+    if (container) {
+      const up = () => interactionRef.current.active = false;
+      const move = (e: MouseEvent) => handleMouseMove(e);
+      
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      
+      return () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+      }
+    }
+  }, [handleMouseMove]);
+
 
   const handleCrop = () => {
     if (!file) return;
@@ -91,6 +200,7 @@ export default function ImageCropper() {
     setResult(null);
     setError(null);
     setFilePreview(null);
+    setCrop({ x: 10, y: 10, width: 80, height: 80 });
   };
 
   return (
@@ -106,46 +216,34 @@ export default function ImageCropper() {
 
           {file && !isProcessing && !result && (
             <div className="flex flex-col items-center gap-6">
-                <div className="relative w-full max-w-lg p-4 border rounded-lg overflow-hidden">
+                <div ref={imageContainerRef} className="relative w-full max-w-lg p-4 border rounded-lg overflow-hidden flex items-center justify-center select-none aspect-video">
                     {filePreview && (
-                        <div className="relative">
+                        <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
                             <Image
                                 src={filePreview}
                                 alt="Image to crop"
-                                width={500}
-                                height={500}
-                                className="w-full h-auto rounded-md"
+                                fill
+                                style={{ objectFit: 'contain' }}
+                                className="pointer-events-none"
+                                onLoad={onImageLoad}
                             />
                             <div 
-                                className="absolute border-2 border-dashed border-primary bg-primary/20"
+                                className="absolute border-2 border-dashed border-primary bg-primary/20 cursor-move"
                                 style={{
                                     top: `${crop.y}%`,
                                     left: `${crop.x}%`,
                                     width: `${crop.width}%`,
-                                    height: `${crop.height}%`
+                                    height: `${crop.height}%`,
                                 }}
-                            />
+                                onMouseDown={(e) => handleMouseDown(e)}
+                            >
+                                <div onMouseDown={(e) => handleMouseDown(e, 'tl')} className="absolute -top-1.5 -left-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
+                                <div onMouseDown={(e) => handleMouseDown(e, 'tr')} className="absolute -top-1.5 -right-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
+                                <div onMouseDown={(e) => handleMouseDown(e, 'bl')} className="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
+                                <div onMouseDown={(e) => handleMouseDown(e, 'br')} className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
+                            </div>
                         </div>
                     )}
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full max-w-lg">
-                    <div className="space-y-2">
-                        <Label htmlFor="crop-x">X (%)</Label>
-                        <Input id="crop-x" type="number" value={crop.x} onChange={e => setCrop(c => ({...c, x: parseInt(e.target.value)}))} max={100} min={0} />
-                    </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="crop-y">Y (%)</Label>
-                        <Input id="crop-y" type="number" value={crop.y} onChange={e => setCrop(c => ({...c, y: parseInt(e.target.value)}))} max={100} min={0} />
-                    </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="crop-width">Width (%)</Label>
-                        <Input id="crop-width" type="number" value={crop.width} onChange={e => setCrop(c => ({...c, width: parseInt(e.target.value)}))} max={100} min={0} />
-                    </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="crop-height">Height (%)</Label>
-                        <Input id="crop-height" type="number" value={crop.height} onChange={e => setCrop(c => ({...c, height: parseInt(e.target.value)}))} max={100} min={0} />
-                    </div>
                 </div>
 
                 <div className="flex gap-4">
