@@ -501,7 +501,8 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     postProgress(50, `Applying rounded corners...`);
     const radius = Math.min(image.width, image.height) * (radiusPercent / 100);
     
-    const mask = new Image(image.width, image.height, { kind: 'GREY' }).fill(0);
+    const mask = new Image(image.width, image.height, { kind: 'GREY' });
+    mask.fill(0);
     
     // This is a manual implementation of a rounded rectangle
     for (let y = 0; y < mask.height; y++) {
