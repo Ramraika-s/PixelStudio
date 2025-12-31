@@ -94,6 +94,10 @@ self.onmessage = async (event) => {
         await handleWatermark(payload);
         break;
 
+      case 'svg-optimizer':
+        await handleSvgOptimization(payload.file);
+        break;
+
       default:
         throw new Error('Unknown tool');
     }
@@ -783,6 +787,49 @@ function calculatePosition(position: string, imgW: number, imgH: number, wmW: nu
     }
 
     return { x, y };
+}
+
+
+/* ================================
+   Developer Tools
+================================ */
+
+async function handleSvgOptimization(file: File) {
+    postProgress(10, 'Reading SVG file...');
+    const svgText = await file.text();
+    assertNotAborted();
+
+    postProgress(30, 'Dynamically importing optimizer...');
+    
+    // SVGO is large, so we import it dynamically.
+    // @ts-ignore
+    const { optimize } = await import('svgo/dist/svgo.browser.js');
+
+    postProgress(60, 'Optimizing SVG...');
+    assertNotAborted();
+    
+    // Default SVGO plugins provide a good balance of optimization.
+    const result = optimize(svgText, {
+        multipass: true,
+        plugins: [
+            { name: 'preset-default' }
+        ]
+    });
+
+    if (result.error) {
+        throw new Error(`SVG Optimization Error: ${result.error}`);
+    }
+
+    const optimizedSvg = result.data;
+    const blob = new Blob([optimizedSvg], { type: 'image/svg+xml' });
+    
+    self.postMessage({
+        type: 'result',
+        fileName: file.name.replace('.svg', '_optimized.svg'),
+        resultUrl: URL.createObjectURL(blob),
+        originalSize: file.size,
+        optimizedSize: blob.size,
+    });
 }
 
 

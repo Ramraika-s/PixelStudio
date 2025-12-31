@@ -12,7 +12,6 @@ const ImageToPdf = lazy(() => import('@/components/tools/image-to-pdf'));
 const PdfToImage = lazy(() => import('@/components/tools/pdf-to-image'));
 const IcoConverter = lazy(() => import('@/components/tools/ico-converter'));
 const PassportPhotoMaker = lazy(() => import('@/components/tools/passport-photo-maker'));
-const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 const JpgToWebp = lazy(() => import('@/components/tools/jpg-to-webp'));
 const PngToWebp = lazy(() => import('@/components/tools/png-to-webp'));
 const ImageCompressor = lazy(() => import('@/components/tools/image-compressor'));
@@ -26,6 +25,16 @@ const GrayscaleFilter = lazy(() => import('@/components/tools/grayscale-filter')
 const BrightnessContrast = lazy(() => import('@/components/tools/brightness-contrast'));
 const ImageBlur = lazy(() => import('@/components/tools/image-blur'));
 const WatermarkAdder = lazy(() => import('@/components/tools/watermark-adder'));
+
+// Developer & Data Tools
+const ImageToBase64 = lazy(() => import('@/components/tools/image-to-base64'));
+const Base64ToImage = lazy(() => import('@/components/tools/base64-to-image'));
+const ColorPickerFromImage = lazy(() => import('@/components/tools/color-picker-from-image'));
+const QrCodeGenerator = lazy(() => import('@/components/tools/qr-code-generator'));
+const QrCodeScanner = lazy(() => import('@/components/tools/qr-code-scanner'));
+const JsonFormatter = lazy(() => import('@/components/tools/json-formatter'));
+const SvgOptimizer = lazy(() => import('@/components/tools/svg-optimizer'));
+const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 
 
 export const categories: ToolCategory[] = [
@@ -158,13 +167,13 @@ export const tools: Tool[] = [
   { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: WatermarkAdder },
   
   // Category D: Developer & Data Tools
-  { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format and validate JSON data.', category: 'developer-data', component: PlaceholderTool },
-  { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use.', category: 'developer-data', component: PlaceholderTool },
+  { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: ImageToBase64 },
+  { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: Base64ToImage },
+  { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: ColorPickerFromImage },
+  { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: QrCodeGenerator },
+  { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera or an image.', category: 'developer-data', component: QrCodeScanner },
+  { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format, validate, and minify JSON data.', category: 'developer-data', component: JsonFormatter },
+  { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use by removing redundant data.', category: 'developer-data', component: SvgOptimizer },
 
   // Category E: Fun / Social
   { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: PlaceholderTool },
