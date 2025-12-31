@@ -8,7 +8,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
-import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Input } from '../ui/input';
 import { Slider } from '../ui/slider';
@@ -32,10 +31,12 @@ export default function MemeGenerator() {
 
   const [topText, setTopText] = useState('');
   const [bottomText, setBottomText] = useState('');
-  const [textSize, setTextSize] = useState(12); // Default size
+  const [textSize, setTextSize] = useState(10); // Default size as percentage
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const workerRef = useRef<Worker>();
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
@@ -67,6 +68,97 @@ export default function MemeGenerator() {
     }
   }, [file]);
 
+  // Effect to draw preview canvas
+  useEffect(() => {
+    if (!previewCanvasRef.current || !imageRef.current) return;
+    
+    const canvas = previewCanvasRef.current;
+    const image = imageRef.current;
+    
+    const draw = () => {
+        if (!image.complete || image.naturalWidth === 0) return;
+        
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        const percentage = textSize;
+        const fontSize = Math.floor(canvas.width * (percentage / 100));
+        const lineHeight = fontSize * 1.2;
+        const padding = fontSize;
+        const maxWidth = canvas.width - (padding * 2);
+
+        ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Helvetica Neue", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#000000';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.lineWidth = fontSize / 8;
+
+        const getLines = (text: string): string[] => {
+            if (!text) return [];
+            const words = text.toUpperCase().trim().split(/\s+/);
+            const lines: string[] = [];
+            let currentLine = words[0];
+
+            for (let i = 1; i < words.length; i++) {
+                const word = words[i];
+                const testLine = currentLine + " " + word;
+                const metrics = ctx.measureText(testLine);
+                if (metrics.width < maxWidth) {
+                    currentLine = testLine;
+                } else {
+                    lines.push(currentLine);
+                    currentLine = word;
+                }
+            }
+            lines.push(currentLine);
+            return lines;
+        };
+
+        const drawTextLines = (lines: string[], startY: number, alignBottom: boolean) => {
+            lines.forEach((line, index) => {
+                let y;
+                if (alignBottom) {
+                    const totalBlockHeight = lines.length * lineHeight;
+                    y = (startY - totalBlockHeight) + (index * lineHeight);
+                    y += lineHeight * 0.8; // Baseline correction
+                } else {
+                    y = startY + (index * lineHeight);
+                }
+                const x = canvas.width / 2;
+                ctx.strokeText(line, x, y);
+                ctx.fillText(line, x, y);
+            });
+        };
+
+        ctx.textBaseline = 'alphabetic';
+
+        if (topText) {
+            const lines = getLines(topText);
+            drawTextLines(lines, padding, false);
+        }
+
+        if (bottomText) {
+            const lines = getLines(bottomText);
+            drawTextLines(lines, canvas.height - padding, true);
+        }
+    };
+    
+    if (image.complete) {
+        draw();
+    } else {
+        image.onload = draw;
+    }
+
+  }, [filePreview, topText, bottomText, textSize]);
+
   const handleFileAccepted = (acceptedFiles: File[]) => {
     handleReset();
     setFile(acceptedFiles[0]);
@@ -94,22 +186,9 @@ export default function MemeGenerator() {
     setFilePreview(null);
     setTopText('');
     setBottomText('');
-    setTextSize(12);
+    setTextSize(10);
   };
   
-  const memeTextStyle: React.CSSProperties = {
-    fontFamily: '"Impact", "Arial Black", sans-serif',
-    textTransform: 'uppercase',
-    color: 'white',
-    letterSpacing: '1px',
-    textShadow: '2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 5px #000',
-    wordBreak: 'break-word',
-    textAlign: 'center',
-    fontSize: `${textSize / 10}rem`, // Convert slider value to rem
-    lineHeight: 1.1,
-  };
-
-
   return (
     <Card>
       <CardContent className="pt-6 space-y-6">
@@ -150,9 +229,9 @@ export default function MemeGenerator() {
                 <div className="space-y-3">
                     <div className="flex justify-between items-center">
                         <Label htmlFor="text-size">Text Size</Label>
-                        <span className="text-sm text-muted-foreground">{textSize}</span>
+                        <span className="text-sm text-muted-foreground">{textSize}%</span>
                     </div>
-                    <Slider id="text-size" min={4} max={20} step={1} value={[textSize]} onValueChange={v => setTextSize(v[0])} />
+                    <Slider id="text-size" min={3} max={20} step={1} value={[textSize]} onValueChange={v => setTextSize(v[0])} />
                 </div>
                 <div className="flex gap-4">
                     <Button onClick={handleReset} variant="outline" className="w-full">
@@ -166,17 +245,10 @@ export default function MemeGenerator() {
 
             <div className="md:w-2/3 w-full flex justify-center">
                 <div className="relative w-full max-w-md border rounded-lg overflow-hidden bg-black">
-                    {filePreview && <Image
-                        src={filePreview}
-                        alt="Meme preview"
-                        width={500}
-                        height={500}
-                        className="w-full h-auto object-contain opacity-90"
-                    />}
-                    <div className="absolute inset-0 flex flex-col justify-between p-[5%] pointer-events-none">
-                        <div style={memeTextStyle}>{topText}</div>
-                        <div style={memeTextStyle}>{bottomText}</div>
-                    </div>
+                    {/* Hidden image element to load the original file for the canvas */}
+                    <img ref={imageRef} src={filePreview || ''} alt="Meme source" className="hidden" />
+                    {/* The visible canvas for live preview */}
+                    <canvas ref={previewCanvasRef} className="w-full h-auto" />
                 </div>
             </div>
           </div>
@@ -186,12 +258,10 @@ export default function MemeGenerator() {
             <div className="flex flex-col items-center gap-6">
                 <h3 className="text-xl font-semibold">Meme Generated!</h3>
                 <div className="relative w-full max-w-sm p-4 border rounded-lg">
-                    <Image
+                    <img
                         src={result.url}
                         alt="Generated meme"
-                        width={400}
-                        height={300}
-                        className="rounded-md object-contain"
+                        className="rounded-md object-contain w-full h-auto"
                     />
                 </div>
                 <div className="flex gap-4">

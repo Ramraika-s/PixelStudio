@@ -74,7 +74,7 @@ self.onmessage = async (event) => {
       case 'image-flip-rotate':
         await handleImageFlipRotate(payload.file, payload.rotation, payload.flipH, payload.flipV);
         break;
-
+      
       case 'rounded-corners':
         await handleRoundedCorners(payload.file, payload.radius);
         break;
@@ -620,77 +620,95 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     const { file, mode, radius, vignette, focus } = payload;
     postProgress(10, 'Loading image...');
     
-    // 1. createImageBitmap supports standard formats (JPEG, PNG, WebP, GIF, BMP, SVG)
+    // 1. Use ImageBitmap - it's the native, fastest way to handle images in workers
     const bitmap = await createImageBitmap(file);
     const width = bitmap.width;
     const height = bitmap.height;
     
+    // 2. Setup OffscreenCanvas
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
 
     postProgress(40, 'Processing blur...');
 
-    // A. GLOBAL BLUR
+    // A. GLOBAL BLUR (Simplest case)
     if (mode === 'global') {
+        // Draw directly with a blur filter
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
     } 
-    // B. FOCUS / VIGNETTE (Masking)
+    
+    // B. FOCUS / VIGNETTE (Masking technique)
     else {
-        // Draw sharp base
+        // Step 1: Draw the base SHARP image first
         ctx.filter = 'none';
         ctx.drawImage(bitmap, 0, 0);
 
-        // Draw blurred top layer
+        // Step 2: Draw the BLURRED version on top
+        // We do this in a separate "layer" (state save/restore not strictly needed but good practice)
         ctx.save();
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
         ctx.restore();
 
-        // Cut out the clear area
+        // Step 3: "Cut out" the clear area using a Gradient Mask
+        // 'destination-out' means: "Existing content (the blurred layer) is kept where the new shape is TRANSPARENT, 
+        // and removed where the new shape is OPAQUE."
         ctx.globalCompositeOperation = 'destination-out';
 
         const maxDim = Math.max(width, height);
+        
         let gradient;
         
         if (mode === 'vignette') {
+            // Vignette: Center of image, size depends on 'vignette' intensity
+            // vignette = 0 (no vignette/all clear) -> large radius
+            // vignette = 1 (strong vignette) -> small radius
             const centerX = width / 2;
             const centerY = height / 2;
             const outerRadius = Math.sqrt((width/2)**2 + (height/2)**2);
+            // Adjust "clear" zone. 
             const clearRadius = outerRadius * (1 - Math.min(0.9, vignette)); 
 
             gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, outerRadius);
-            gradient.addColorStop(0, 'rgba(0,0,0,1)'); 
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Opaque (Erases blur -> Reveals sharp bottom)
+            // Determine where the fade starts. 
+            // We map the "clearRadius" to a position in the gradient (0 to 1)
             const stopPos = Math.max(0, Math.min(1, clearRadius / outerRadius));
             gradient.addColorStop(stopPos, 'rgba(0,0,0,1)'); 
-            gradient.addColorStop(1, 'rgba(0,0,0,0)'); 
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Edge: Transparent (Keeps blur)
 
         } else if (mode === 'focus') {
+            // Focus: Custom X/Y coordinates
             const centerX = width * focus.x;
             const centerY = height * focus.y;
-            const focusSize = maxDim * (0.15 + (0.2 * (1 - vignette)));
-            const feather = focusSize * 0.5; 
+            
+            // Fixed pleasant focus size + variation by vignette slider if desired (or fixed)
+            // Let's use 'vignette' input to control focus size for flexibility
+            const focusSize = maxDim * (0.15 + (0.2 * (1 - vignette))); // 15% to 35% size
+            const feather = focusSize * 0.5; // Soft edge
 
             gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, focusSize + feather);
-            gradient.addColorStop(0, 'rgba(0,0,0,1)'); 
-            gradient.addColorStop(focusSize / (focusSize + feather), 'rgba(0,0,0,1)'); 
-            gradient.addColorStop(1, 'rgba(0,0,0,0)'); 
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Erases blur (Sharp)
+            gradient.addColorStop(focusSize / (focusSize + feather), 'rgba(0,0,0,1)'); // Stay sharp until edge
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Outer: Keeps blur
         }
 
+        // Apply the "Erase" gradient
         ctx.fillStyle = gradient!;
         ctx.fillRect(0, 0, width, height);
+        
+        // Reset composite operation for safety
         ctx.globalCompositeOperation = 'source-over';
     }
 
     postProgress(90, 'Encoding output...');
     
-    // 2. Determine Output Format
-    // We check if the input type is one the browser can write (png, jpeg, webp).
-    // If it's something obscure (like bmp or gif), we default to jpeg.
+    // 3. Convert Canvas to Blob
+    // We try to respect the original format (png, jpeg, webp)
     const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
-
-    // 3. Save
+    
     const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
 
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
@@ -716,14 +734,11 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     // 3. Prepare Watermark
     postProgress(40, 'Processing watermark...');
     
-    // Set Opacity globally for the next drawing operation
-    // Ensure opacity is between 0 and 1
     ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
 
     let wmWidth = 0;
     let wmHeight = 0;
 
-    // MARGIN: 2% of the smallest dimension
     const margin = Math.min(width, height) * 0.02;
 
     if (watermarkType === 'text') {
@@ -762,12 +777,10 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         ctx.drawImage(wmBitmap, pos.x, pos.y, wmWidth, wmHeight);
     }
 
-    // Reset Alpha
     ctx.globalAlpha = 1.0;
 
     postProgress(90, 'Encoding output...');
     
-    // 4. Save
     const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
     
@@ -863,28 +876,27 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     
     postProgress(50, 'Rendering text...');
     
-    // 1. CONSTANTS & CONFIG
-    // Normalize font size based on image width (approx 10% of width is standard)
-    // The 'textSize' payload is treated as a scaler (default 50 maps to ~10% width)
-    const baseFontSize = width * 0.1; 
-    const scaleFactor = (textSize || 50) / 50; 
-    const fontSize = Math.floor(baseFontSize * scaleFactor);
+    // Guard against 0 or missing values. Default to 10% of width.
+    const percentage = (textSize && textSize > 0) ? textSize : 10;
+    
+    const fontSize = Math.floor(width * (percentage / 100));
     const lineHeight = fontSize * 1.2;
-    const padding = height * 0.05; // 5% padding from edges
+    // Padding is relative to the font size, not image height, for better consistency
+    const padding = fontSize; 
+    
+    // Define max width for text wrapping (image width minus padding)
     const maxWidth = width - (padding * 2);
 
-    // 2. FONT STYLING
+    // --- FONT STYLING ---
     ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Helvetica Neue", sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = '#000000';
-    // 'round' ensures no sharp spikes on letters like 'A' or 'M'
     ctx.lineJoin = 'round'; 
     ctx.miterLimit = 2;
-    // Thicker stroke for classic meme look (usually 1/15 to 1/8 of font size)
-    ctx.lineWidth = fontSize / 8; 
+    ctx.lineWidth = fontSize / 8; // Stroke scales with font
 
-    // 3. TEXT WRAPPING HELPER (Deterministic)
+    // --- TEXT WRAPPING HELPER ---
     const getLines = (text: string): string[] => {
         if (!text) return [];
         const words = text.toUpperCase().trim().split(/\s+/);
@@ -893,9 +905,10 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
 
         for (let i = 1; i < words.length; i++) {
             const word = words[i];
-            const width = ctx.measureText(currentLine + " " + word).width;
-            if (width < maxWidth) {
-                currentLine += " " + word;
+            const testLine = currentLine + " " + word;
+            const metrics = ctx.measureText(testLine);
+            if (metrics.width < maxWidth) {
+                currentLine = testLine;
             } else {
                 lines.push(currentLine);
                 currentLine = word;
@@ -905,44 +918,35 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
         return lines;
     };
 
-    // 4. DRAWING HELPER
+    // --- DRAWING HELPER ---
     const drawTextLines = (lines: string[], startY: number, alignBottom: boolean) => {
         lines.forEach((line, index) => {
-            // Calculate Y position
-            // If alignBottom, we need to shift the whole block up so the last line sits at startY
             let y;
             if (alignBottom) {
                  const totalBlockHeight = lines.length * lineHeight;
-                 // Start Y is the bottom anchor minus total height, plus current line offset
+                 // Start from bottom anchor, move up by block height, then down by current line
                  y = (startY - totalBlockHeight) + (index * lineHeight);
-                 // Adjust for baseline (because we draw from top-left of the text)
-                 y += lineHeight * 0.8; // Approximate baseline fix
+                 y += lineHeight * 0.8; // Baseline correction
             } else {
                  y = startY + (index * lineHeight);
             }
-
             const x = width / 2;
-            
-            // Draw stroke first (behind)
             ctx.strokeText(line, x, y);
-            // Draw fill second (on top)
             ctx.fillText(line, x, y);
         });
     };
 
-    // 5. RENDER
-    // Ensure we reset baseline to standard alphabetic for consistent calculation
     ctx.textBaseline = 'alphabetic'; 
 
     if (topText) {
         const lines = getLines(topText);
-        // Start drawing from top padding + first line height offset
-        drawTextLines(lines, padding + fontSize, false);
+        // Position: Top of image + padding
+        drawTextLines(lines, padding, false);
     }
 
     if (bottomText) {
         const lines = getLines(bottomText);
-        // Anchor at the bottom padding
+        // Position: Bottom of image - padding
         drawTextLines(lines, height - padding, true);
     }
 
