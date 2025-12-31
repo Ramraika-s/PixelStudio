@@ -17,7 +17,8 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: ToolPageProps): Promise<Metadata> {
-  const slug = params.slug.join('/');
+  const awaitedParams = await params;
+  const slug = awaitedParams.slug.join('/');
   const tool = getToolBySlug(slug);
 
   if (!tool) {
@@ -34,8 +35,9 @@ export async function generateMetadata({ params }: ToolPageProps): Promise<Metad
   };
 }
 
-export default function ToolPage({ params }: ToolPageProps) {
-  const slug = params.slug.join('/');
+export default async function ToolPage({ params }: ToolPageProps) {
+  const awaitedParams = await params;
+  const slug = awaitedParams.slug.join('/');
   const tool = getToolBySlug(slug);
 
   if (!tool) {

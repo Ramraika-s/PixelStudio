@@ -28,7 +28,7 @@ export default function ImageToPdf() {
   const workerRef = useRef<Worker>();
 
   useEffect(() => {
-    workerRef.current = new Worker('/image.worker.js');
+    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const { type, progress, message, resultUrl, fileName, error } = event.data;
       if (type === 'progress' && progress !== undefined && message) {

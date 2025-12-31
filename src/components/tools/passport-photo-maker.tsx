@@ -28,7 +28,7 @@ export default function PassportPhotoMaker() {
   const workerRef = useRef<Worker>();
 
   useEffect(() => {
-    workerRef.current = new Worker('/image.worker.js');
+    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const { type, progress, message, resultUrl, fileName, error } = event.data;
       if (type === 'progress' && progress !== undefined && message) {
@@ -59,7 +59,7 @@ export default function PassportPhotoMaker() {
     setProgress(0);
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'passport-photo-maker', file });
+    workerRef.current?.postMessage({ tool: 'passport-photo-maker', payload: { file } });
   };
 
   const handleReset = () => {
@@ -130,8 +130,8 @@ export default function PassportPhotoMaker() {
                 <Image
                     src={result.url}
                     alt="Processed passport photo"
-                    layout="fill"
-                    objectFit="cover"
+                    fill
+                    style={{objectFit: 'cover'}}
                     className="rounded-md"
                 />
             </div>
