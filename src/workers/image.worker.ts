@@ -599,7 +599,6 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
           [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
           [0, -sharpenFactor, 0]
         ];
-        // FIX: Changed .convolve() to .convolution()
         image = image.convolution(kernel);
     }
     
@@ -611,90 +610,96 @@ async function handleBrightnessContrastSharpen(file: File, brightness: number, c
 async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette' | 'focus', radius: number, vignette: number, focus: {x:number, y:number} }) {
     const { file, mode, radius, vignette, focus } = payload;
     postProgress(10, 'Loading image...');
-    const buffer = await file.arrayBuffer();
-    let image = await Image.load(buffer);
-
-    postProgress(40, `Calculating blur (Mode: ${mode})...`);
     
-    // CSS blur radius approximates to sigma = radius / 2.
-    // We ensure a minimum sigma of 1.0 so the operation actually does something if radius > 0.
-    const sigma = Math.max(radius / 2, 1.0);
+    // 1. Use ImageBitmap - it's the native, fastest way to handle images in workers
+    const bitmap = await createImageBitmap(file);
+    const width = bitmap.width;
+    const height = bitmap.height;
+    
+    // 2. Setup OffscreenCanvas
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
 
+    postProgress(40, 'Processing blur...');
+
+    // A. GLOBAL BLUR (Simplest case)
     if (mode === 'global') {
-        // Global is optimized: just replace the image with the filtered version
-        image = image.gaussianFilter({ sigma });
-    } else {
-        // For partial blurs, we calculate a full blur first, then mix it based on geometry
-        const blurred = image.clone().gaussianFilter({ sigma });
-        
-        const width = image.width;
-        const height = image.height;
-        const channels = image.channels; // 3 for RGB, 4 for RGBA
-        const data = image.data; // Raw buffer of the original
-        const blurredData = blurred.data; // Raw buffer of the blurred version
-
-        // Geometry Constants
-        const minDim = Math.min(width, height);
-        const focusClearRadius = minDim * (0.1 + (0.3 * (1 - vignette))); 
-        const focusFadeRadius = minDim * 0.2;
-        
-        const vignetteOuter = Math.sqrt((width/2)**2 + (height/2)**2); 
-        const vignetteInner = vignetteOuter * (1 - (vignette * 0.9)); // Increased factor slightly to ensure effect is visible
-
-        const centerX = width * (mode === 'focus' ? focus.x : 0.5);
-        const centerY = height * (mode === 'focus' ? focus.y : 0.5);
-
-        postProgress(60, 'Applying mask...');
-
-        // Direct Buffer Access Loop (Significantly faster and more reliable)
-        for (let y = 0; y < height; y++) {
-            // Check for abort every row to keep UI responsive
-            if (y % 100 === 0) assertNotAborted();
-
-            for (let x = 0; x < width; x++) {
-                let mixFactor = 0;
-
-                if (mode === 'vignette') {
-                    const dx = x - centerX;
-                    const dy = y - centerY;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
-                    
-                    if (dist >= vignetteInner) {
-                        mixFactor = (dist - vignetteInner) / (vignetteOuter - vignetteInner);
-                    }
-                } else if (mode === 'focus') {
-                    const dx = x - centerX;
-                    const dy = y - centerY;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
-                    
-                    if (dist > focusClearRadius) {
-                        if (dist > focusClearRadius + focusFadeRadius) {
-                            mixFactor = 1;
-                        } else {
-                            mixFactor = (dist - focusClearRadius) / focusFadeRadius;
-                        }
-                    }
-                }
-
-                if (mixFactor > 0) {
-                    mixFactor = Math.min(1, mixFactor); // Clamp to 1
-                    
-                    // Index in the 1D array
-                    const ptr = (y * width + x) * channels;
-
-                    // Interpolate every channel
-                    for (let c = 0; c < channels; c++) {
-                        // value = original + (blurred - original) * mix
-                        const val = data[ptr + c] + (blurredData[ptr + c] - data[ptr + c]) * mixFactor;
-                        data[ptr + c] = val;
-                    }
-                }
-            }
-        }
-    }
+        // Draw directly with a blur filter
+        ctx.filter = `blur(${radius}px)`;
+        ctx.drawImage(bitmap, 0, 0);
+    } 
     
+    // B. FOCUS / VIGNETTE (Masking technique)
+    else {
+        // Step 1: Draw the base SHARP image first
+        ctx.filter = 'none';
+        ctx.drawImage(bitmap, 0, 0);
+
+        // Step 2: Draw the BLURRED version on top
+        // We do this in a separate "layer" (state save/restore not strictly needed but good practice)
+        ctx.save();
+        ctx.filter = `blur(${radius}px)`;
+        ctx.drawImage(bitmap, 0, 0);
+        ctx.restore();
+
+        // Step 3: "Cut out" the clear area using a Gradient Mask
+        // 'destination-out' means: "Existing content (the blurred layer) is kept where the new shape is TRANSPARENT, 
+        // and removed where the new shape is OPAQUE."
+        ctx.globalCompositeOperation = 'destination-out';
+
+        const maxDim = Math.max(width, height);
+        
+        let gradient;
+        
+        if (mode === 'vignette') {
+            // Vignette: Center of image, size depends on 'vignette' intensity
+            // vignette = 0 (no vignette/all clear) -> large radius
+            // vignette = 1 (strong vignette) -> small radius
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const outerRadius = Math.sqrt((width/2)**2 + (height/2)**2);
+            // Adjust "clear" zone. 
+            const clearRadius = outerRadius * (1 - Math.min(0.9, vignette)); 
+
+            gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, outerRadius);
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Opaque (Erases blur -> Reveals sharp bottom)
+            // Determine where the fade starts. 
+            // We map the "clearRadius" to a position in the gradient (0 to 1)
+            const stopPos = Math.max(0, Math.min(1, clearRadius / outerRadius));
+            gradient.addColorStop(stopPos, 'rgba(0,0,0,1)'); 
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Edge: Transparent (Keeps blur)
+
+        } else if (mode === 'focus') {
+            // Focus: Custom X/Y coordinates
+            const centerX = width * focus.x;
+            const centerY = height * focus.y;
+            
+            // Fixed pleasant focus size + variation by vignette slider if desired (or fixed)
+            // Let's use 'vignette' input to control focus size for flexibility
+            const focusSize = maxDim * (0.15 + (0.2 * (1 - vignette))); // 15% to 35% size
+            const feather = focusSize * 0.5; // Soft edge
+
+            gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, focusSize + feather);
+            gradient.addColorStop(0, 'rgba(0,0,0,1)'); // Center: Erases blur (Sharp)
+            gradient.addColorStop(focusSize / (focusSize + feather), 'rgba(0,0,0,1)'); // Stay sharp until edge
+            gradient.addColorStop(1, 'rgba(0,0,0,0)'); // Outer: Keeps blur
+        }
+
+        // Apply the "Erase" gradient
+        ctx.fillStyle = gradient!;
+        ctx.fillRect(0, 0, width, height);
+        
+        // Reset composite operation for safety
+        ctx.globalCompositeOperation = 'source-over';
+    }
+
     postProgress(90, 'Encoding output...');
-    const { blob } = await getOutputBlob(image, file.type);
+    
+    // 3. Convert Canvas to Blob
+    // We try to respect the original format (png vs jpeg)
+    let mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
+
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
 
