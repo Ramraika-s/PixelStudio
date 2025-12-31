@@ -3,6 +3,8 @@
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import imageCompression from 'browser-image-compression';
+import { Image } from 'image-js';
+
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
 
@@ -38,6 +40,22 @@ self.onmessage = async (event) => {
 
       case 'passport-photo-maker':
         await handlePassportPhoto(payload.file);
+        break;
+
+      case 'passport-photo-maker-us':
+        await handlePassportPhotoUS(payload.file);
+        break;
+
+      case 'image-compressor':
+        await handleImageCompression(payload.file, payload.quality);
+        break;
+      
+      case 'image-resizer':
+        await handleImageResize(payload.file, payload.width, payload.height);
+        break;
+      
+      case 'bulk-image-resizer':
+        await handleBulkImageResize(payload);
         break;
 
       case 'image-to-pdf':
@@ -135,50 +153,179 @@ async function handlePassportPhoto(file: File) {
   postProgress(10, 'Preparing photo...');
   assertNotAborted();
 
-  const bitmap = await createImageBitmap(file);
+  const buffer = await file.arrayBuffer();
+  const image = await Image.load(buffer);
 
-  const TARGET_W = 413;
-  const TARGET_H = 531;
-  const ratio = TARGET_W / TARGET_H;
+  const TARGET_W_CM = 3.5;
+  const TARGET_H_CM = 4.5;
+  const DPI = 300;
+  const TARGET_W_PX = Math.round(TARGET_W_CM / 2.54 * DPI);
+  const TARGET_H_PX = Math.round(TARGET_H_CM / 2.54 * DPI);
 
-  let sx = 0, sy = 0, sw = bitmap.width, sh = bitmap.height;
-
-  if (bitmap.width / bitmap.height > ratio) {
-    sw = sh * ratio;
-    sx = (bitmap.width - sw) / 2;
-  } else {
-    sh = sw / ratio;
-    sy = (bitmap.height - sh) / 2;
-  }
-
-  const canvas = new OffscreenCanvas(TARGET_W, TARGET_H);
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, TARGET_W, TARGET_H);
-  ctx.filter = 'contrast(1.05) brightness(1.02)';
-  
-  // Re-draw with filter applied
-  const filteredBitmap = await canvas.transferToImageBitmap();
-  ctx.clearRect(0,0, canvas.width, canvas.height);
-  ctx.drawImage(filteredBitmap, 0, 0);
+  postProgress(30, 'Cropping and resizing...');
+  const cropped = image.crop({
+    width: image.width,
+    height: Math.round(image.width * (TARGET_H_PX / TARGET_W_PX))
+  }).resize({
+    width: TARGET_W_PX,
+    height: TARGET_H_PX
+  });
 
 
   postProgress(60, 'Compressing...');
-  let quality = 0.9;
-  let blob: Blob;
+  const jpegBuffer = await cropped.toBuffer('jpeg', { quality: 90 });
+  
+  const options = {
+    maxSizeMB: 0.019, // 20KB
+    useWebWorker: false,
+  };
 
-  while (quality >= 0.6) {
+  const compressedBlob = await imageCompression(new File([jpegBuffer], file.name, {type: 'image/jpeg'}), options);
+
+  sendResult(compressedBlob, file.name.replace(/\..+$/, '_passport.jpg'));
+}
+
+
+/* ================================
+   Passport Photo Maker (US)
+================================ */
+async function handlePassportPhotoUS(file: File) {
+    postProgress(10, 'Preparing US photo...');
     assertNotAborted();
-    blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
-    if (blob.size < 20 * 1024) break;
-    quality -= 0.05;
-  }
+  
+    const buffer = await file.arrayBuffer();
+    const image = await Image.load(buffer);
+  
+    const TARGET_SIZE_INCHES = 2;
+    const DPI = 300;
+    const TARGET_PX = TARGET_SIZE_INCHES * DPI; // 600px
+  
+    postProgress(30, 'Cropping to square...');
+    const cropped = image.crop({
+      width: Math.min(image.width, image.height),
+      height: Math.min(image.width, image.height)
+    }).resize({
+      width: TARGET_PX,
+      height: TARGET_PX
+    });
+  
+    postProgress(70, 'Converting to JPEG...');
+    const jpegBuffer = await cropped.toBuffer('jpeg', { quality: 95 });
+  
+    sendResult(new Blob([jpegBuffer], { type: 'image/jpeg' }), file.name.replace(/\..+$/, '_passport_us.jpg'));
+}
 
-  if (!blob! || blob!.size >= 20 * 1024) {
-    throw new Error('Could not compress the image to under 20KB while maintaining reasonable quality.');
-  }
+/* ================================
+   Image Compressor
+================================ */
+async function handleImageCompression(file: File, quality: number) {
+    postProgress(10, 'Preparing for compression...');
+    assertNotAborted();
 
-  sendResult(blob!, file.name.replace(/\..+$/, '_passport.jpg'));
+    const options = {
+        maxSizeMB: 2, // A reasonable high limit to start
+        initialQuality: quality,
+        useWebWorker: false,
+    };
+    
+    postProgress(50, 'Compressing image...');
+    const compressedBlob = await imageCompression(file, options);
+    
+    self.postMessage({
+        type: 'result',
+        fileName: file.name,
+        resultUrl: URL.createObjectURL(compressedBlob),
+        originalSize: file.size,
+        compressedSize: compressedBlob.size,
+    });
+}
+
+/* ================================
+   Image Resizer
+================================ */
+async function handleImageResize(file: File, width: number, height: number) {
+    postProgress(10, 'Preparing for resize...');
+    assertNotAborted();
+    
+    const buffer = await file.arrayBuffer();
+    const image = await Image.load(buffer);
+
+    postProgress(50, `Resizing image to ${width}x${height}...`);
+    const resized = image.resize({ width, height });
+
+    postProgress(80, `Encoding image...`);
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    let outputBuffer: ArrayBuffer;
+    let mimeType: string;
+
+    if (ext === 'png') {
+      outputBuffer = await resized.toBuffer('png');
+      mimeType = 'image/png';
+    } else {
+      outputBuffer = await resized.toBuffer('jpeg');
+      mimeType = 'image/jpeg';
+    }
+
+    const blob = new Blob([outputBuffer], { type: mimeType });
+
+    self.postMessage({
+        type: 'result',
+        fileName: file.name,
+        resultUrl: URL.createObjectURL(blob),
+        originalSize: file.size,
+        resizedSize: blob.size,
+    });
+}
+
+async function handleBulkImageResize(payload: any) {
+    const { files, resizeMode, width, height, percentage, keepAspectRatio } = payload;
+    const results: { blob: Blob; name: string }[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        postProgress(((i + 1) / files.length) * 100, `Resizing ${i + 1}/${files.length}: ${file.name}`);
+        assertNotAborted();
+        
+        const buffer = await file.arrayBuffer();
+        const image = await Image.load(buffer);
+
+        let newWidth, newHeight;
+        if (resizeMode === 'dimensions') {
+            if (keepAspectRatio) {
+                const resized = image.resize({width});
+                newWidth = resized.width;
+                newHeight = resized.height;
+            } else {
+                newWidth = width;
+                newHeight = height;
+            }
+        } else { // percentage
+            const factor = percentage / 100;
+            newWidth = Math.round(image.width * factor);
+            newHeight = Math.round(image.height * factor);
+        }
+
+        const resized = image.resize({ width: newWidth, height: newHeight });
+        
+        const ext = file.name.split('.').pop()?.toLowerCase();
+        let outputBuffer: ArrayBuffer;
+        let mimeType: string;
+
+        if (ext === 'png') {
+            outputBuffer = await resized.toBuffer('png');
+            mimeType = 'image/png';
+        } else {
+            outputBuffer = await resized.toBuffer('jpeg');
+            mimeType = 'image/jpeg';
+        }
+        
+        results.push({
+            blob: new Blob([outputBuffer], { type: mimeType }),
+            name: file.name,
+        });
+    }
+
+    self.postMessage({ type: 'result-multi', results });
 }
 
 

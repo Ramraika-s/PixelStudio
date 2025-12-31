@@ -14,6 +14,10 @@ const PassportPhotoMaker = lazy(() => import('@/components/tools/passport-photo-
 const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
 const JpgToWebp = lazy(() => import('@/components/tools/jpg-to-webp'));
 const PngToWebp = lazy(() => import('@/components/tools/png-to-webp'));
+const ImageCompressor = lazy(() => import('@/components/tools/image-compressor'));
+const PassportPhotoMakerUS = lazy(() => import('@/components/tools/passport-photo-maker-us'));
+const ImageResizer = lazy(() => import('@/components/tools/image-resizer'));
+const BulkImageResizer = lazy(() => import('@/components/tools/bulk-image-resizer'));
 
 
 export const categories: ToolCategory[] = [
@@ -24,29 +28,42 @@ export const categories: ToolCategory[] = [
     description: 'Convert files from one format to another with ease.',
   },
   {
-    name: 'Resizers & Compressors',
+    name: 'Resizers &amp; Compressors',
     slug: 'resizers-compressors',
     icon: Ruler,
     description: 'Adjust image dimensions and file sizes for any need.',
   },
   {
-    name: 'Editors & Manipulators',
+    name: 'Editors &amp; Manipulators',
     slug: 'editors-manipulators',
     icon: Scissors,
     description: 'Edit and modify your images for various purposes.',
   },
   {
-    name: 'Developer & Data Tools',
+    name: 'Developer &amp; Data Tools',
     slug: 'developer-data',
     icon: Code,
     description: 'Handy tools for developers and data wrangling.',
   },
   {
-    name: 'Fun & Social',
+    name: 'Fun &amp; Social',
     slug: 'fun-social',
     icon: Smile,
     description: 'Create memes and other fun social media assets.',
   },
+];
+
+const instagramPresets = [
+  { name: 'Square Post (1:1)', width: 1080, height: 1080 },
+  { name: 'Portrait Post (4:5)', width: 1080, height: 1350 },
+  { name: 'Landscape Post (1.91:1)', width: 1080, height: 566 },
+  { name: 'Story / Reel (9:16)', width: 1080, height: 1920 },
+];
+
+const youtubePresets = [
+    { name: 'Video Thumbnail (16:9)', width: 1280, height: 720 },
+    { name: 'Channel Art (Banner)', width: 2560, height: 1440 },
+    { name: 'Channel Icon', width: 800, height: 800 },
 ];
 
 export const tools: Tool[] = [
@@ -70,8 +87,15 @@ export const tools: Tool[] = [
   { slug: 'png-to-webp', name: 'PNG to WebP', description: 'Convert PNG images to WebP format.', category: 'converters', component: PngToWebp },
 
 
-  // Category B: Resizers & Compressors
-  { slug: 'image-compressor', name: 'Image Compressor', description: 'Reduce image file size without losing quality.', category: 'resizers-compressors', component: PlaceholderTool },
+  // Category B: Resizers &amp; Compressors
+  { 
+    slug: 'image-compressor', 
+    name: 'Image Compressor', 
+    description: 'Reduce image file size without losing quality.', 
+    category: 'resizers-compressors', 
+    component: ImageCompressor,
+    keywords: ['compress image', 'reduce file size', 'image optimizer'],
+  },
   {
     slug: 'passport-photo-maker-india',
     name: 'Passport Photo Maker (India)',
@@ -80,21 +104,49 @@ export const tools: Tool[] = [
     component: PassportPhotoMaker,
     keywords: ['passport photo', 'india passport', 'photo resizer'],
   },
-  { slug: 'passport-photo-maker-us', name: 'Passport Photo Maker (US)', description: 'Create photos for US passport applications.', category: 'resizers-compressors', component: PlaceholderTool },
-  { slug: 'resize-for-instagram', name: 'Resize for Instagram', description: 'Quickly resize images for Instagram posts.', category: 'resizers-compressors', component: PlaceholderTool },
-  { slug: 'resize-for-youtube', name: 'Resize for YouTube', description: 'Create thumbnails and channel art for YouTube.', category: 'resizers-compressors', component: PlaceholderTool },
-  { slug: 'bulk-image-resizer', name: 'Bulk Image Resizer', description: 'Resize multiple images at once.', category: 'resizers-compressors', component: PlaceholderTool },
+  { 
+    slug: 'passport-photo-maker-us', 
+    name: 'Passport Photo Maker (US)', 
+    description: 'Create 2x2 inch photos for US passport applications.', 
+    category: 'resizers-compressors', 
+    component: PassportPhotoMakerUS,
+    keywords: ['us passport photo', '2x2 photo', 'id photo'],
+  },
+  { 
+    slug: 'resize-for-instagram', 
+    name: 'Resize for Instagram', 
+    description: 'Quickly resize images for Instagram posts, stories, and reels.', 
+    category: 'resizers-compressors', 
+    component: (props: any) => ImageResizer({...props, presets: instagramPresets, defaultPreset: 'Square Post (1:1)' }),
+    keywords: ['instagram resizer', 'social media image', 'post size'],
+  },
+  { 
+    slug: 'resize-for-youtube', 
+    name: 'Resize for YouTube', 
+    description: 'Create thumbnails and channel art for YouTube.', 
+    category: 'resizers-compressors',
+    component: (props: any) => ImageResizer({...props, presets: youtubePresets, defaultPreset: 'Video Thumbnail (16:9)' }),
+    keywords: ['youtube thumbnail', 'channel art', 'video image'],
+  },
+  { 
+    slug: 'bulk-image-resizer', 
+    name: 'Bulk Image Resizer', 
+    description: 'Resize multiple images at once by percentage or dimensions.', 
+    category: 'resizers-compressors', 
+    component: BulkImageResizer,
+    keywords: ['bulk resize', 'batch resize', 'multiple images'],
+  },
 
-  // Category C: Editors & Manipulators
+  // Category C: Editors &amp; Manipulators
   { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'image-flip-rotate', name: 'Flip &amp; Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: PlaceholderTool },
   { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: PlaceholderTool },
   { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'brightness-contrast', name: 'Brightness & Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'brightness-contrast', name: 'Brightness &amp; Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: PlaceholderTool },
   { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: PlaceholderTool },
   { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: PlaceholderTool },
   
-  // Category D: Developer & Data Tools
+  // Category D: Developer &amp; Data Tools
   { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: PlaceholderTool },
   { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: PlaceholderTool },
