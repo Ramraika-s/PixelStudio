@@ -31,6 +31,10 @@ export default function RemoveBackground() {
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
+    
+    // Preload the AI model as soon as the component mounts
+    workerRef.current.postMessage({ tool: 'preload-model' });
+
     workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const { type, progress, message, resultUrl, fileName, error } = event.data;
       if (type === 'progress' && progress !== undefined && message) {
