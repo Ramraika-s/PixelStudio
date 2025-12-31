@@ -27,6 +27,8 @@ self.onmessage = async (event) => {
       case 'jpg-to-png':
       case 'png-to-jpg':
       case 'webp-to-jpg':
+      case 'jpg-to-webp':
+      case 'png-to-webp':
         await handleImageConversion(tool, payload.file);
         break;
       
@@ -78,23 +80,32 @@ async function handleImageConversion(tool: string, file: File) {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const ctx = canvas.getContext('2d')!;
 
-  let type: 'image/png' | 'image/jpeg';
+  let type: 'image/png' | 'image/jpeg' | 'image/webp';
   let name: string;
+  let quality: number | undefined = 0.9;
 
   if (tool === 'jpg-to-png') {
     type = 'image/png';
     name = file.name.replace(/\.(jpg|jpeg)$/i, '.png');
     ctx.drawImage(bitmap, 0, 0);
-  } else { // png-to-jpg, webp-to-jpg
+    quality = undefined; // PNG is lossless
+  } else if (tool === 'png-to-jpg' || tool === 'webp-to-jpg') {
     type = 'image/jpeg';
     name = file.name.replace(/\.(png|webp)$/i, '.jpg');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0);
+  } else if (tool === 'jpg-to-webp' || tool === 'png-to-webp') {
+    type = 'image/webp';
+    name = file.name.replace(/\.(jpg|jpeg|png)$/i, '.webp');
+    ctx.drawImage(bitmap, 0, 0);
+  }
+   else {
+    throw new Error('Unsupported conversion type');
   }
 
   postProgress(70, 'Converting...');
-  const blob = await canvas.convertToBlob({ type, quality: 0.9 });
+  const blob = await canvas.convertToBlob({ type, quality });
   sendResult(blob, name);
 }
 

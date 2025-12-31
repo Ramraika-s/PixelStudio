@@ -12,6 +12,9 @@ const PdfToImage = lazy(() => import('@/components/tools/pdf-to-image'));
 const IcoConverter = lazy(() => import('@/components/tools/ico-converter'));
 const PassportPhotoMaker = lazy(() => import('@/components/tools/passport-photo-maker'));
 const PlaceholderTool = lazy(() => import('@/components/tools/placeholder-tool'));
+const JpgToWebp = lazy(() => import('@/components/tools/jpg-to-webp'));
+const PngToWebp = lazy(() => import('@/components/tools/png-to-webp'));
+
 
 export const categories: ToolCategory[] = [
   {
@@ -63,6 +66,8 @@ export const tools: Tool[] = [
   { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: ImageToPdf },
   { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PdfToImage },
   { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: IcoConverter },
+  { slug: 'jpg-to-webp', name: 'JPG to WebP', description: 'Convert JPG/JPEG images to WebP format.', category: 'converters', component: JpgToWebp },
+  { slug: 'png-to-webp', name: 'PNG to WebP', description: 'Convert PNG images to WebP format.', category: 'converters', component: PngToWebp },
 
 
   // Category B: Resizers & Compressors
