@@ -573,7 +573,7 @@ async function handleImageBlur(file: File, radius: number) {
     image = image.blur({ radius });
     
     postProgress(90, 'Encoding blurred image...');
-    const { blob } = await getOutputBlob(image, file.type);
+    const { blob } = await getOutputblob(image, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
 
@@ -593,8 +593,6 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         watermark = await Image.load(watermarkBuffer);
     } else if (watermarkType === 'text' && text) {
         postProgress(20, 'Creating text watermark...');
-        // This is a placeholder. image-js does not support text drawing directly.
-        // We will simulate it by creating a canvas, drawing text, and converting it to an Image object.
         const fontSize = Math.round(mainImage.width * (options.size / 200));
         const canvas = new OffscreenCanvas(fontSize * text.length, fontSize * 1.5);
         const ctx = canvas.getContext('2d')!;
@@ -668,5 +666,3 @@ function sendResult(blob: Blob, name: string) {
     resultUrl: url,
   });
 }
-
-    

@@ -8,6 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, RefreshCw, TriangleAlert, Scissors } from 'lucide-react';
 import Image from 'next/image';
+import { Label } from '../ui/label';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -38,9 +39,12 @@ export default function ImageCropper() {
   const [crop, setCrop] = useState({ x: 10, y: 10, width: 80, height: 80 });
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
+  const [naturalImageSize, setNaturalImageSize] = useState({ width: 0, height: 0 });
 
   const workerRef = useRef<Worker>();
   const imageContainerRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const interactionRef = useRef<InteractionState>({ 
     active: false, type: null, handle: null, startX: 0, startY: 0, startCrop: crop 
   });
@@ -83,6 +87,32 @@ export default function ImageCropper() {
     window.addEventListener('mouseup', handleMouseUp);
     return () => window.removeEventListener('mouseup', handleMouseUp);
   }, []);
+  
+    useEffect(() => {
+    if (!filePreview || !previewCanvasRef.current || !imageRef.current || naturalImageSize.width === 0) return;
+
+    const image = imageRef.current;
+    const canvas = previewCanvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const { width: naturalWidth, height: naturalHeight } = naturalImageSize;
+
+    const sx = (crop.x / 100) * naturalWidth;
+    const sy = (crop.y / 100) * naturalHeight;
+    const sWidth = (crop.width / 100) * naturalWidth;
+    const sHeight = (crop.height / 100) * naturalHeight;
+    
+    // Set canvas dimensions to match cropped aspect ratio
+    const dWidth = 300;
+    const dHeight = (sHeight / sWidth) * dWidth;
+    canvas.width = dWidth;
+    canvas.height = dHeight;
+
+    ctx.drawImage(image, sx, sy, sWidth, sHeight, 0, 0, dWidth, dHeight);
+
+  }, [filePreview, crop, naturalImageSize]);
+
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
     handleReset();
@@ -91,6 +121,7 @@ export default function ImageCropper() {
   
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const { naturalWidth, naturalHeight } = e.currentTarget;
+    setNaturalImageSize({ width: naturalWidth, height: naturalHeight });
     const container = imageContainerRef.current;
     if (container) {
       const { width, height } = container.getBoundingClientRect();
@@ -124,8 +155,8 @@ export default function ImageCropper() {
     const { startX, startY, type, handle, startCrop } = interactionRef.current;
     const { width: containerWidth, height: containerHeight } = imageContainerRef.current.getBoundingClientRect();
 
-    const dx = ((e.clientX - startX) / containerWidth) * 100;
-    const dy = ((e.clientY - startY) / containerHeight) * 100;
+    const dx = ((e.clientX - startX) / imageSize.width) * 100;
+    const dy = ((e.clientY - startY) / imageSize.height) * 100;
 
     let newCrop = { ...startCrop };
     
@@ -159,7 +190,7 @@ export default function ImageCropper() {
     }
 
     setCrop(newCrop);
-  }, []);
+  }, [imageSize.width, imageSize.height]);
 
   useEffect(() => {
     const container = imageContainerRef.current;
@@ -215,44 +246,54 @@ export default function ImageCropper() {
           )}
 
           {file && !isProcessing && !result && (
-            <div className="flex flex-col items-center gap-6">
-                <div ref={imageContainerRef} className="relative w-full max-w-lg p-4 border rounded-lg overflow-hidden flex items-center justify-center select-none aspect-video">
-                    {filePreview && (
-                        <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
-                            <Image
-                                src={filePreview}
-                                alt="Image to crop"
-                                fill
-                                style={{ objectFit: 'contain' }}
-                                className="pointer-events-none"
-                                onLoad={onImageLoad}
-                            />
-                            <div 
-                                className="absolute border-2 border-dashed border-primary bg-primary/20 cursor-move"
-                                style={{
-                                    top: `${crop.y}%`,
-                                    left: `${crop.x}%`,
-                                    width: `${crop.width}%`,
-                                    height: `${crop.height}%`,
-                                }}
-                                onMouseDown={(e) => handleMouseDown(e)}
-                            >
-                                <div onMouseDown={(e) => handleMouseDown(e, 'tl')} className="absolute -top-1.5 -left-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
-                                <div onMouseDown={(e) => handleMouseDown(e, 'tr')} className="absolute -top-1.5 -right-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
-                                <div onMouseDown={(e) => handleMouseDown(e, 'bl')} className="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
-                                <div onMouseDown={(e) => handleMouseDown(e, 'br')} className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
+            <div className="flex flex-col md:flex-row items-start gap-6">
+                <div className="w-full md:w-2/3 flex flex-col items-center gap-4">
+                    <div ref={imageContainerRef} className="relative w-full max-w-lg p-4 border rounded-lg overflow-hidden flex items-center justify-center select-none aspect-video">
+                        {filePreview && (
+                            <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
+                                <Image
+                                    ref={imageRef}
+                                    src={filePreview}
+                                    alt="Image to crop"
+                                    fill
+                                    style={{ objectFit: 'contain' }}
+                                    className="pointer-events-none"
+                                    onLoad={onImageLoad}
+                                />
+                                <div 
+                                    className="absolute border-2 border-dashed border-primary bg-primary/20 cursor-move"
+                                    style={{
+                                        top: `${crop.y}%`,
+                                        left: `${crop.x}%`,
+                                        width: `${crop.width}%`,
+                                        height: `${crop.height}%`,
+                                    }}
+                                    onMouseDown={(e) => handleMouseDown(e)}
+                                >
+                                    <div onMouseDown={(e) => handleMouseDown(e, 'tl')} className="absolute -top-1.5 -left-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
+                                    <div onMouseDown={(e) => handleMouseDown(e, 'tr')} className="absolute -top-1.5 -right-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
+                                    <div onMouseDown={(e) => handleMouseDown(e, 'bl')} className="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full bg-primary border-2 border-background"></div>
+                                    <div onMouseDown={(e) => handleMouseDown(e, 'br')} className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full bg-primary border-2 border-background"></div>
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+                    </div>
+
+                    <div className="flex gap-4">
+                        <Button onClick={handleReset} variant="outline">
+                            <RefreshCw className="mr-2 h-4 w-4" /> Change Image
+                        </Button>
+                        <Button onClick={handleCrop}>
+                            <Scissors className="mr-2 h-4 w-4" /> Crop Image
+                        </Button>
+                    </div>
                 </div>
 
-                <div className="flex gap-4">
-                    <Button onClick={handleReset} variant="outline">
-                        <RefreshCw className="mr-2 h-4 w-4" /> Change Image
-                    </Button>
-                    <Button onClick={handleCrop}>
-                        <Scissors className="mr-2 h-4 w-4" /> Crop Image
-                    </Button>
+                <div className="w-full md:w-1/3 flex flex-col items-center gap-2">
+                    <Label className="font-semibold">Live Preview</Label>
+                    <div className="p-2 border rounded-lg bg-muted/50 w-full max-w-[300px] flex items-center justify-center">
+                      <canvas ref={previewCanvasRef} className="max-w-full h-auto rounded" />
+                    </div>
                 </div>
             </div>
           )}
