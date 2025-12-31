@@ -12,6 +12,8 @@ import { Label } from '../ui/label';
 import { Slider } from '../ui/slider';
 import { formatBytes } from '@/lib/utils';
 import { Badge } from '../ui/badge';
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
+import { Input } from '../ui/input';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -31,7 +33,11 @@ export default function ImageCompressor() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string; originalSize: number; compressedSize: number; } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  
+  const [compressionMode, setCompressionMode] = useState<'quality' | 'size'>('quality');
   const [quality, setQuality] = useState(80);
+  const [targetSize, setTargetSize] = useState(500); // in KB
+
   const workerRef = useRef<Worker>();
   const [filePreview, setFilePreview] = useState<string | null>(null);
 
@@ -42,7 +48,7 @@ export default function ImageCompressor() {
       if (type === 'progress' && progress !== undefined && message) {
         setProgress(progress);
         setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName && originalSize && compressedSize) {
+      } else if (type === 'result' && resultUrl && fileName && originalSize !== undefined && compressedSize !== undefined) {
         setResult({ url: resultUrl, name: fileName, originalSize, compressedSize });
         setIsProcessing(false);
       } else if (type === 'error' && error) {
@@ -53,7 +59,9 @@ export default function ImageCompressor() {
 
     return () => {
       workerRef.current?.terminate();
+      if(result?.url) URL.revokeObjectURL(result.url);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
   useEffect(() => {
@@ -75,7 +83,16 @@ export default function ImageCompressor() {
     setProgress(0);
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'image-compressor', payload: { file, quality: quality / 100 } });
+
+    const payload = {
+      file,
+      options: {
+        mode: compressionMode,
+        quality: quality / 100,
+        targetSize: targetSize / 1024, // convert KB to MB for worker
+      }
+    };
+    workerRef.current?.postMessage({ tool: 'image-compressor', payload });
   };
 
   const handleReset = () => {
@@ -94,6 +111,7 @@ export default function ImageCompressor() {
   const getReductionPercent = () => {
     if (!result) return '0%';
     const { originalSize, compressedSize } = result;
+    if (originalSize === 0) return '0%';
     const reduction = ((originalSize - compressedSize) / originalSize) * 100;
     return `${reduction.toFixed(1)}%`;
   }
@@ -124,24 +142,49 @@ export default function ImageCompressor() {
                     alt={file.name}
                     width={400}
                     height={300}
-                    className="rounded-md"
+                    className="rounded-md object-contain"
                 />}
                 <Badge variant="secondary" className="absolute top-2 right-2">{formatBytes(file.size)}</Badge>
             </div>
             
-            <div className="grid w-full max-w-sm items-center gap-3">
-              <div className="flex justify-between items-center">
-                <Label htmlFor="quality">Quality</Label>
-                <span className="text-sm font-medium text-muted-foreground">{quality}%</span>
-              </div>
-              <Slider
-                id="quality"
-                min={10}
-                max={100}
-                step={1}
-                value={[quality]}
-                onValueChange={(value) => setQuality(value[0])}
-              />
+            <div className="w-full max-w-sm space-y-4">
+               <RadioGroup value={compressionMode} onValueChange={(v) => setCompressionMode(v as any)} className="flex space-x-4">
+                  <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="quality" id="r-quality" />
+                      <Label htmlFor="r-quality">By Quality</Label>
+                  </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="size" id="r-size" />
+                      <Label htmlFor="r-size">By Target Size</Label>
+                  </div>
+              </RadioGroup>
+
+              {compressionMode === 'quality' ? (
+                 <div className="grid w-full items-center gap-3">
+                  <div className="flex justify-between items-center">
+                    <Label htmlFor="quality">Quality</Label>
+                    <span className="text-sm font-medium text-muted-foreground">{quality}%</span>
+                  </div>
+                  <Slider
+                    id="quality"
+                    min={10}
+                    max={100}
+                    step={1}
+                    value={[quality]}
+                    onValueChange={(value) => setQuality(value[0])}
+                  />
+                </div>
+              ) : (
+                <div className="grid w-full items-center gap-3">
+                    <Label htmlFor="target-size">Target Size (KB)</Label>
+                    <Input 
+                      id="target-size"
+                      type="number"
+                      value={targetSize}
+                      onChange={(e) => setTargetSize(Number(e.target.value))}
+                    />
+                </div>
+              )}
             </div>
 
             <div className="flex gap-4">
@@ -192,7 +235,7 @@ export default function ImageCompressor() {
                     alt="Compressed image"
                     width={400}
                     height={300}
-                    className="rounded-md"
+                    className="rounded-md object-contain"
                 />
             </div>
             <div className="flex gap-4">

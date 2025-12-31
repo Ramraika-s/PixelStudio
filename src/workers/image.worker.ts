@@ -47,7 +47,7 @@ self.onmessage = async (event) => {
         break;
 
       case 'image-compressor':
-        await handleImageCompression(payload.file, payload.quality);
+        await handleImageCompression(payload.file, payload.options);
         break;
       
       case 'image-resizer':
@@ -218,17 +218,19 @@ async function handlePassportPhotoUS(file: File) {
 /* ================================
    Image Compressor
 ================================ */
-async function handleImageCompression(file: File, quality: number) {
+async function handleImageCompression(file: File, opts: { mode: 'quality' | 'size', quality: number, targetSize: number }) {
     postProgress(10, 'Preparing for compression...');
     assertNotAborted();
 
     const options = {
-        maxSizeMB: 2, // A reasonable high limit to start
-        initialQuality: quality,
-        useWebWorker: false,
+      maxSizeMB: opts.mode === 'size' ? opts.targetSize : 2, // Use target size if specified
+      initialQuality: opts.mode === 'quality' ? opts.quality : undefined, // Use quality if specified
+      useWebWorker: false,
+      onProgress: (p: number) => {
+        postProgress(10 + (p * 0.8), 'Compressing image...');
+      }
     };
     
-    postProgress(50, 'Compressing image...');
     const compressedBlob = await imageCompression(file, options);
     
     self.postMessage({
