@@ -13,8 +13,8 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Slider } from '../ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { cn } from '@/lib/utils';
 
 
 type WorkerMessage = {
@@ -130,6 +130,52 @@ export default function WatermarkAdder() {
     setWatermarkPreview(null);
   };
 
+  const getWatermarkStyle = (): React.CSSProperties => {
+    const baseStyle: React.CSSProperties = {
+      position: 'absolute',
+      opacity: opacity,
+      transition: 'all 0.2s ease-out',
+    };
+  
+    const pos = position.toLowerCase();
+    
+    // Position
+    if (pos.includes('top')) baseStyle.top = '5%';
+    if (pos.includes('bottom')) baseStyle.bottom = '5%';
+    if (pos.includes('left')) baseStyle.left = '5%';
+    if (pos.includes('right')) baseStyle.right = '5%';
+    
+    if (pos === 'center' || pos === 'top' || pos === 'bottom') {
+      baseStyle.left = '50%';
+    }
+    if (pos === 'center' || pos === 'left' || pos === 'right') {
+      baseStyle.top = '50%';
+    }
+  
+    // Transform for centering
+    let translateX = '0';
+    let translateY = '0';
+    if (pos.includes('center') || pos === 'top' || pos === 'bottom') translateX = '-50%';
+    if (pos.includes('center') || pos === 'left' || pos === 'right') translateY = '-50%';
+    baseStyle.transform = `translate(${translateX}, ${translateY})`;
+  
+    // Size
+    if (watermarkType === 'text') {
+        const fontSize = `${size * 0.2}vw`; // Responsive font size
+        baseStyle.fontSize = fontSize;
+        baseStyle.color = 'white';
+        baseStyle.textShadow = '0px 0px 5px rgba(0,0,0,0.7)';
+        baseStyle.whiteSpace = 'pre-wrap';
+        baseStyle.textAlign = 'center';
+    } else {
+        baseStyle.width = `${size}%`;
+        baseStyle.height = 'auto';
+    }
+  
+    return baseStyle;
+  };
+
+
   const Positions = [
     { value: 'topLeft', label: 'Top Left' }, { value: 'top', label: 'Top' }, { value: 'topRight', label: 'Top Right' },
     { value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' },
@@ -164,14 +210,26 @@ export default function WatermarkAdder() {
 
         {file && !isProcessing && !result && (
           <div className="flex flex-col items-center gap-6">
-             <div className="relative w-full max-w-sm p-4 border rounded-lg">
-                {filePreview && <Image
-                    src={filePreview}
-                    alt="Image to process"
-                    width={400}
-                    height={300}
-                    className="rounded-md object-contain"
-                />}
+             <div className="relative w-full max-w-sm p-4 border rounded-lg overflow-hidden">
+                {filePreview && (
+                  <>
+                    <Image
+                        src={filePreview}
+                        alt="Image to process"
+                        width={400}
+                        height={300}
+                        className="rounded-md object-contain"
+                    />
+                    <div className="absolute inset-0 pointer-events-none">
+                        {watermarkType === 'text' && text && (
+                            <span style={getWatermarkStyle()}>{text}</span>
+                        )}
+                        {watermarkType === 'image' && watermarkPreview && (
+                            <Image src={watermarkPreview} alt="Watermark Preview" width={100} height={100} style={getWatermarkStyle()} />
+                        )}
+                    </div>
+                  </>
+                )}
             </div>
             
             <Tabs value={watermarkType} onValueChange={(v) => setWatermarkType(v as any)} className="w-full max-w-md">
@@ -187,7 +245,7 @@ export default function WatermarkAdder() {
                 </TabsContent>
                 <TabsContent value="image" className="space-y-4 pt-4">
                     <div className="space-y-2">
-                        <Label>Watermark Image</Label>
+                        <Label>Watermark Image (PNG recommended)</Label>
                         <FileDropzone onFilesAccepted={handleWatermarkFileAccepted} accept={{ 'image/png': ['.png'] }} />
                          {watermarkPreview && (
                              <div className="p-2 border rounded-lg mt-2 max-w-[100px] mx-auto">
