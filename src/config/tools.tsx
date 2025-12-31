@@ -19,6 +19,13 @@ const ImageCompressor = lazy(() => import('@/components/tools/image-compressor')
 const PassportPhotoMakerUS = lazy(() => import('@/components/tools/passport-photo-maker-us'));
 const ImageResizer = lazy(() => import('@/components/tools/image-resizer'));
 const BulkImageResizer = lazy(() => import('@/components/tools/bulk-image-resizer'));
+const ImageCropper = lazy(() => import('@/components/tools/image-cropper'));
+const ImageFlipRotate = lazy(() => import('@/components/tools/image-flip-rotate'));
+const RoundedCorners = lazy(() => import('@/components/tools/rounded-corners'));
+const GrayscaleFilter = lazy(() => import('@/components/tools/grayscale-filter'));
+const BrightnessContrast = lazy(() => import('@/components/tools/brightness-contrast'));
+const ImageBlur = lazy(() => import('@/components/tools/image-blur'));
+const WatermarkAdder = lazy(() => import('@/components/tools/watermark-adder'));
 
 
 export const categories: ToolCategory[] = [
@@ -142,13 +149,13 @@ export const tools: Tool[] = [
   },
 
   // Category C: Editors & Manipulators
-  { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'brightness-contrast', name: 'Brightness & Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: PlaceholderTool },
-  { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: PlaceholderTool },
+  { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: ImageCropper },
+  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: ImageFlipRotate },
+  { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: RoundedCorners },
+  { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: GrayscaleFilter },
+  { slug: 'brightness-contrast', name: 'Brightness & Contrast', description: 'Adjust the brightness and contrast of your photos.', category: 'editors-manipulators', component: BrightnessContrast },
+  { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: ImageBlur },
+  { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: WatermarkAdder },
   
   // Category D: Developer & Data Tools
   { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: PlaceholderTool },

@@ -3,7 +3,7 @@
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import imageCompression from 'browser-image-compression';
-import { Image } from 'image-js';
+import { Image, Font } from 'image-js';
 
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
@@ -65,6 +65,34 @@ self.onmessage = async (event) => {
       case 'pdf-to-image':
         await handlePdfToImage(payload.file);
         break;
+      
+      case 'image-cropper':
+        await handleImageCrop(payload.file, payload.crop);
+        break;
+      
+      case 'image-flip-rotate':
+        await handleImageFlipRotate(payload.file, payload.operation);
+        break;
+
+      case 'rounded-corners':
+        await handleRoundedCorners(payload.file, payload.radius);
+        break;
+      
+      case 'grayscale-filter':
+        await handleGrayscale(payload.file);
+        break;
+
+      case 'brightness-contrast':
+        await handleBrightnessContrast(payload.file, payload.brightness, payload.contrast);
+        break;
+      
+      case 'image-blur':
+        await handleImageBlur(payload.file, payload.radius);
+        break;
+
+      case 'watermark-adder':
+        await handleWatermark(payload);
+        break;
 
       default:
         throw new Error('Unknown tool');
@@ -85,6 +113,29 @@ function assertNotAborted() {
 function postProgress(progress: number, message: string) {
   self.postMessage({ type: 'progress', progress, message });
 }
+
+async function getOutputBlob(image: Image, originalFileType: string): Promise<{ blob: Blob, name: string }> {
+    const ext = originalFileType.split('/')[1] || 'jpeg';
+    let mimeType: string;
+    let newName: string;
+    let buffer: ArrayBuffer;
+
+    if (ext === 'png') {
+        mimeType = 'image/png';
+        newName = 'image.png';
+        buffer = await image.toBuffer('png');
+    } else {
+        mimeType = 'image/jpeg';
+        newName = 'image.jpg';
+        buffer = await image.toBuffer('jpeg');
+    }
+
+    return {
+        blob: new Blob([buffer], { type: mimeType }),
+        name: newName,
+    };
+}
+
 
 /* ================================
    Image Conversion
@@ -396,6 +447,188 @@ async function handlePdfToImage(file: File) {
 
   self.postMessage({ type: 'result-multi', results });
 }
+
+
+/* ================================
+   Editors & Manipulators
+================================ */
+
+async function handleImageCrop(file: File, crop: { x: number; y: number; width: number; height: number; }) {
+    postProgress(10, 'Loading image for cropping...');
+    const buffer = await file.arrayBuffer();
+    const image = await Image.load(buffer);
+
+    postProgress(50, 'Cropping image...');
+    const cropX = Math.round(image.width * (crop.x / 100));
+    const cropY = Math.round(image.height * (crop.y / 100));
+    const cropWidth = Math.round(image.width * (crop.width / 100));
+    const cropHeight = Math.round(image.height * (crop.height / 100));
+
+    const cropped = image.crop({ x: cropX, y: cropY, width: cropWidth, height: cropHeight });
+    
+    postProgress(90, 'Encoding cropped image...');
+    const { blob, name } = await getOutputBlob(cropped, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_cropped$1'));
+}
+
+async function handleImageFlipRotate(file: File, operation: 'flip-h' | 'flip-v' | 'rotate-90' | 'rotate-270') {
+    postProgress(10, 'Loading image...');
+    const buffer = await file.arrayBuffer();
+    let image = await Image.load(buffer);
+
+    postProgress(50, `Performing ${operation}...`);
+    switch(operation) {
+        case 'flip-h':
+            image = image.flipX();
+            break;
+        case 'flip-v':
+            image = image.flipY();
+            break;
+        case 'rotate-90':
+            image = image.rotate(90);
+            break;
+        case 'rotate-270':
+            image = image.rotate(-90);
+            break;
+    }
+    
+    postProgress(90, 'Encoding modified image...');
+    const { blob } = await getOutputBlob(image, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_edited$1'));
+}
+
+async function handleRoundedCorners(file: File, radiusPercent: number) {
+    postProgress(10, 'Loading image...');
+    const buffer = await file.arrayBuffer();
+    const image = await Image.load(buffer);
+    
+    postProgress(50, `Applying rounded corners...`);
+    const cornerRadius = Math.min(image.width, image.height) * (radiusPercent / 100);
+    const rounded = image.roundCorners(cornerRadius);
+
+    postProgress(90, 'Encoding image...');
+    const outputBuffer = await rounded.toBuffer('png');
+    const blob = new Blob([outputBuffer], { type: 'image/png' });
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
+}
+
+async function handleGrayscale(file: File) {
+    postProgress(10, 'Loading image...');
+    const buffer = await file.arrayBuffer();
+    let image = await Image.load(buffer);
+
+    postProgress(50, `Applying grayscale filter...`);
+    image = image.grey();
+    
+    postProgress(90, 'Encoding grayscale image...');
+    const { blob } = await getOutputBlob(image, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_grayscale$1'));
+}
+
+async function handleBrightnessContrast(file: File, brightness: number, contrast: number) {
+    postProgress(10, 'Loading image...');
+    const buffer = await file.arrayBuffer();
+    let image = await Image.load(buffer);
+
+    postProgress(50, `Applying adjustments...`);
+    image = image.brightness(brightness).contrast(contrast);
+    
+    postProgress(90, 'Encoding adjusted image...');
+    const { blob } = await getOutputBlob(image, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_adjusted$1'));
+}
+
+async function handleImageBlur(file: File, radius: number) {
+    postProgress(10, 'Loading image...');
+    const buffer = await file.arrayBuffer();
+    let image = await Image.load(buffer);
+
+    postProgress(50, `Applying blur...`);
+    image = image.blur({ radius });
+    
+    postProgress(90, 'Encoding blurred image...');
+    const { blob } = await getOutputBlob(image, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
+}
+
+
+async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'image', text?: string, watermarkImage?: File, options: any }) {
+    const { file, watermarkType, text, watermarkImage, options } = payload;
+    
+    postProgress(10, 'Loading main image...');
+    const mainImageBuffer = await file.arrayBuffer();
+    const mainImage = await Image.load(mainImageBuffer);
+    
+    let watermark;
+    
+    if (watermarkType === 'image' && watermarkImage) {
+        postProgress(20, 'Loading watermark image...');
+        const watermarkBuffer = await watermarkImage.arrayBuffer();
+        watermark = await Image.load(watermarkBuffer);
+    } else if (watermarkType === 'text' && text) {
+        postProgress(20, 'Creating text watermark...');
+        // This is a placeholder. image-js does not support text drawing directly.
+        // We will simulate it by creating a canvas, drawing text, and converting it to an Image object.
+        const fontSize = Math.round(mainImage.width * (options.size / 200));
+        const canvas = new OffscreenCanvas(fontSize * text.length, fontSize * 1.5);
+        const ctx = canvas.getContext('2d')!;
+        ctx.font = `${fontSize}px sans-serif`;
+        ctx.fillStyle = 'rgba(255, 255, 255, ${options.opacity})';
+        ctx.fillText(text, 0, fontSize);
+        
+        const textBlob = await canvas.convertToBlob({ type: 'image/png' });
+        const textBuffer = await textBlob.arrayBuffer();
+        watermark = await Image.load(textBuffer);
+    } else {
+        throw new Error('Invalid watermark configuration.');
+    }
+    
+    assertNotAborted();
+
+    postProgress(40, 'Resizing watermark...');
+    const watermarkSize = mainImage.width * (options.size / 100);
+    watermark = watermark.resize({ width: watermarkSize });
+
+    watermark.opacity(options.opacity);
+
+    postProgress(60, 'Positioning watermark...');
+    const position = getWatermarkPosition(mainImage, watermark, options.position);
+
+    postProgress(70, 'Applying watermark...');
+    // @ts-ignore
+    const watermarkedImage = mainImage.draw(watermark, { x: position.x, y: position.y, blend: 'add' });
+
+
+    postProgress(90, 'Encoding final image...');
+    const { blob } = await getOutputBlob(watermarkedImage, file.type);
+    sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_watermarked$1'));
+}
+
+function getWatermarkPosition(main: Image, watermark: Image, position: string): { x: number, y: number } {
+    let x, y;
+    const margin = Math.min(main.width, main.height) * 0.02; // 2% margin
+
+    // X position
+    if (position.includes('Right')) {
+        x = main.width - watermark.width - margin;
+    } else if (position.includes('Left')) {
+        x = margin;
+    } else { // center
+        x = (main.width - watermark.width) / 2;
+    }
+
+    // Y position
+    if (position.includes('bottom')) {
+        y = main.height - watermark.height - margin;
+    } else if (position.includes('top')) {
+        y = margin;
+    } else { // center
+        y = (main.height - watermark.height) / 2;
+    }
+
+    return { x, y };
+}
+
 
 /* ================================
    Result Helper
