@@ -55,11 +55,18 @@ export default function RoundedCorners() {
   }, []);
   
   useEffect(() => {
+    let objectUrl: string | null = null;
     if (file) {
-      const url = URL.createObjectURL(file);
-      setFilePreview(url);
-      return () => URL.revokeObjectURL(url);
+      objectUrl = URL.createObjectURL(file);
+      setFilePreview(objectUrl);
     }
+
+    return () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        setFilePreview(null);
+      }
+    };
   }, [file]);
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
@@ -83,7 +90,6 @@ export default function RoundedCorners() {
     setProgress(0);
     setResult(null);
     setError(null);
-    setFilePreview(null);
   };
 
   return (
@@ -115,13 +121,13 @@ export default function RoundedCorners() {
         {file && !isProcessing && !result && (
           <div className="flex flex-col items-center gap-6">
              <div className="relative w-full max-w-sm p-4 border rounded-lg">
-                <Image
-                    src={filePreview!}
+                {filePreview && <Image
+                    src={filePreview}
                     alt="Image to process"
                     width={400}
                     height={300}
                     className="rounded-md object-contain"
-                />
+                />}
             </div>
             
             <div className="w-full max-w-sm space-y-4">
