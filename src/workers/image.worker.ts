@@ -521,7 +521,8 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
         }
     }
 
-    const rounded = image.mask({ mask });
+    const greyMask = mask.grey();
+    const rounded = image.mask({ mask: greyMask });
     
     postProgress(90, 'Encoding image...');
     const outputBuffer = await rounded.toBuffer('png');
