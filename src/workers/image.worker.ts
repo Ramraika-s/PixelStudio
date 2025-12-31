@@ -547,6 +547,7 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
 }
 
+
 async function handleGrayscale(file: File) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
@@ -615,8 +616,9 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
 
     postProgress(50, `Applying ${mode} blur...`);
     
-    // CSS blur(radius) uses a sigma approx radius / 2
-    const sigma = radius / 2;
+    // Calculate Sigma
+    // We ensure a minimum sigma of 1.0 if radius > 0 to ensure effect is visible
+    const sigma = Math.max(radius / 2, 1.0);
 
     if (mode === 'global') {
         image = image.gaussianFilter({ sigma });
@@ -627,24 +629,21 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
         const width = image.width;
         const height = image.height;
         const minDim = Math.min(width, height);
+        const hasAlpha = image.components === 4;
         
-        // --- Calculate geometry constants outside the loop ---
+        // --- Calculate geometry constants ---
         
         // Focus Mode:
-        // Use 'vignette' (0-1) to determine the size of the clear center.
-        // Lower vignette = larger clear area.
         const focusClearRadius = minDim * (0.1 + (0.3 * (1 - vignette))); 
         const focusFadeRadius = minDim * 0.2;
 
         // Vignette Mode:
-        // Calculate max distance to corner for normalization
         const vignetteOuter = Math.sqrt((width/2)**2 + (height/2)**2); 
-        // Adjust the start point of the blur based on intensity
         const vignetteInner = vignetteOuter * (1 - (vignette * 0.8)); 
 
         for (let x = 0; x < width; x++) {
             for (let y = 0; y < height; y++) {
-                let mixFactor = 0; // 0 = original (clear), 1 = blurred
+                let mixFactor = 0; // 0 = original, 1 = blurred
 
                 if (mode === 'vignette') {
                     const dx = x - width / 2;
@@ -673,18 +672,17 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
                 // Clamp mixFactor to 0-1
                 mixFactor = Math.max(0, Math.min(1, mixFactor));
 
-                // Only write pixels that need modification
+                // Only update pixels that need blurring
                 if (mixFactor > 0) {
                     const originalPixel = image.getPixelXY(x, y);
                     const blurredPixel = blurred.getPixelXY(x, y);
                     
-                    // Linear Interpolation: original + (blurred - original) * mix
+                    // Simple Linear Interpolation
                     const r = originalPixel[0] + (blurredPixel[0] - originalPixel[0]) * mixFactor;
                     const g = originalPixel[1] + (blurredPixel[1] - originalPixel[1]) * mixFactor;
                     const b = originalPixel[2] + (blurredPixel[2] - originalPixel[2]) * mixFactor;
                     
-                    // Handle Alpha Channel if present (components = 4)
-                    if (image.components === 4) {
+                    if (hasAlpha) {
                          const a = originalPixel[3] + (blurredPixel[3] - originalPixel[3]) * mixFactor;
                          image.setPixelXY(x, y, [r, g, b, a]);
                     } else {
