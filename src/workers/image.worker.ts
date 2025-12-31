@@ -71,7 +71,7 @@ self.onmessage = async (event) => {
         break;
       
       case 'image-flip-rotate':
-        await handleImageFlipRotate(payload.file, payload.operation);
+        await handleImageFlipRotate(payload.file, payload.rotation, payload.flipH, payload.flipV);
         break;
 
       case 'rounded-corners':
@@ -471,25 +471,21 @@ async function handleImageCrop(file: File, crop: { x: number; y: number; width: 
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_cropped$1'));
 }
 
-async function handleImageFlipRotate(file: File, operation: 'flip-h' | 'flip-v' | 'rotate-90' | 'rotate-270') {
-    postProgress(10, 'Loading image...');
+async function handleImageFlipRotate(file: File, rotation: number, flipH: boolean, flipV: boolean) {
+    postProgress(25, 'Loading image...');
     const buffer = await file.arrayBuffer();
     let image = await Image.load(buffer);
 
-    postProgress(50, `Performing ${operation}...`);
-    switch(operation) {
-        case 'flip-h':
-            image = image.flipX();
-            break;
-        case 'flip-v':
-            image = image.flipY();
-            break;
-        case 'rotate-90':
-            image = image.rotate(90);
-            break;
-        case 'rotate-270':
-            image = image.rotate(-90);
-            break;
+    postProgress(50, `Applying transformations...`);
+
+    if (flipH) {
+        image = image.flipX();
+    }
+    if (flipV) {
+        image = image.flipY();
+    }
+    if (rotation !== 0) {
+        image = image.rotate(rotation);
     }
     
     postProgress(90, 'Encoding modified image...');

@@ -23,8 +23,12 @@ export default function ImageFlipRotate() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string } | null>(null);
+  const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  
+  const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
+  const [flipH, setFlipH] = useState(false);
+  const [flipV, setFlipV] = useState(false);
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const workerRef = useRef<Worker>();
@@ -32,21 +36,29 @@ export default function ImageFlipRotate() {
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, error } = event.data;
+      const { type, progress, message, resultUrl: workerResultUrl, fileName, error: workerError } = event.data;
       if (type === 'progress' && progress !== undefined && message) {
         setProgress(progress);
         setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName) {
-        setResult({ url: resultUrl, name: fileName });
+      } else if (type === 'result' && workerResultUrl && fileName) {
+        // Since we are creating a blob URL, we need to manage it.
+        // Let's create a downloadable link directly.
+        const a = document.createElement('a');
+        a.href = workerResultUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(workerResultUrl); // Clean up the blob URL.
         setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
+      } else if (type === 'error' && workerError) {
+        setError(workerError);
         setIsProcessing(false);
       }
     };
     return () => {
       workerRef.current?.terminate();
-      if(result?.url) URL.revokeObjectURL(result.url);
+      if(resultUrl) URL.revokeObjectURL(resultUrl);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -63,24 +75,48 @@ export default function ImageFlipRotate() {
     handleReset();
     setFile(acceptedFiles[0]);
   };
+  
+  const handleRotate = (degrees: number) => {
+    setRotation((prev) => (prev + degrees + 360) % 360);
+  }
 
-  const handleProcess = (operation: 'flip-h' | 'flip-v' | 'rotate-90' | 'rotate-270') => {
+  const handleFlip = (axis: 'h' | 'v') => {
+    if (axis === 'h') setFlipH(prev => !prev);
+    if (axis === 'v') setFlipV(prev => !prev);
+  }
+
+  const handleProcessAndDownload = () => {
     if (!file) return;
     setIsProcessing(true);
     setProgress(0);
-    setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'image-flip-rotate', payload: { file, operation } });
+    workerRef.current?.postMessage({
+      tool: 'image-flip-rotate',
+      payload: {
+        file,
+        rotation,
+        flipH,
+        flipV,
+      }
+    });
   };
 
   const handleReset = () => {
-    if (result?.url) URL.revokeObjectURL(result.url);
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
-    setResult(null);
     setError(null);
     setFilePreview(null);
+    setResultUrl(null);
+    setRotation(0);
+    setFlipH(false);
+    setFlipV(false);
+  };
+
+  const transformStyle = {
+    transform: `rotate(${rotation}deg) scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})`,
+    transition: 'transform 0.3s ease',
   };
 
   return (
@@ -93,14 +129,6 @@ export default function ImageFlipRotate() {
           />
         )}
 
-        {isProcessing && (
-            <div className="flex flex-col items-center gap-4">
-              <p className="font-semibold">{progressMessage}</p>
-              <Progress value={progress} className="w-full" />
-              <p className="text-sm text-muted-foreground">{progress}%</p>
-            </div>
-        )}
-
         {error && (
             <Alert variant="destructive">
               <TriangleAlert className="h-4 w-4" />
@@ -109,41 +137,44 @@ export default function ImageFlipRotate() {
             </Alert>
         )}
 
-        <div className="flex flex-col items-center gap-6">
-          {(filePreview || result?.url) && (
-             <div className="relative w-full max-w-sm p-4 border rounded-lg">
-                <Image
-                    src={result?.url || filePreview!}
-                    alt="Processed image"
-                    width={400}
-                    height={300}
-                    className="rounded-md object-contain"
-                />
+        {file && (
+          <div className="flex flex-col items-center gap-6">
+            {filePreview && (
+              <div className="relative w-full max-w-sm p-4 border rounded-lg overflow-hidden">
+                  <Image
+                      src={filePreview}
+                      alt="Image preview"
+                      width={400}
+                      height={300}
+                      className="rounded-md object-contain"
+                      style={transformStyle}
+                  />
+              </div>
+            )}
+            
+            <div className="flex flex-wrap justify-center gap-4">
+               <Button onClick={() => handleFlip('h')} variant="outline"><FlipHorizontal className="mr-2" /> Flip Horizontal</Button>
+               <Button onClick={() => handleFlip('v')} variant="outline"><FlipVertical className="mr-2" /> Flip Vertical</Button>
+               <Button onClick={() => handleRotate(90)} variant="outline"><RotateCw className="mr-2" /> Rotate 90°</Button>
+               <Button onClick={() => handleRotate(-90)} variant="outline"><RotateCcw className="mr-2" /> Rotate -90°</Button>
             </div>
-          )}
-
-          {file && !isProcessing && !result && (
-             <div className="flex flex-wrap justify-center gap-4">
-                <Button onClick={() => handleProcess('flip-h')}><FlipHorizontal className="mr-2" /> Flip Horizontal</Button>
-                <Button onClick={() => handleProcess('flip-v')}><FlipVertical className="mr-2" /> Flip Vertical</Button>
-                <Button onClick={() => handleProcess('rotate-90')}><RotateCw className="mr-2" /> Rotate 90°</Button>
-                <Button onClick={() => handleProcess('rotate-270')}><RotateCcw className="mr-2" /> Rotate -90°</Button>
+            
+            <div className="flex gap-4 pt-4 border-t w-full max-w-sm justify-center">
+              <Button onClick={handleReset} variant="secondary">
+                  <RefreshCw className="mr-2 h-4 w-4" /> Start Over
+              </Button>
+              <Button onClick={handleProcessAndDownload} disabled={isProcessing}>
+                  {isProcessing ? 'Processing...' : <><Download className="mr-2 h-4 w-4" /> Download</>}
+              </Button>
             </div>
-          )}
-
-          {result && (
-            <div className="flex gap-4">
-                <Button onClick={handleReset} variant="outline">
-                    <RefreshCw className="mr-2 h-4 w-4" /> Start Over
-                </Button>
-                <Button asChild>
-                    <a href={result.url} download={result.name}>
-                    <Download className="mr-2 h-4 w-4" /> Download
-                    </a>
-                </Button>
-            </div>
-          )}
-        </div>
+             {isProcessing && (
+                <div className="flex flex-col items-center gap-2 w-full max-w-sm">
+                  <Progress value={progress} className="w-full" />
+                  <p className="text-sm text-muted-foreground">{progressMessage}</p>
+                </div>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
