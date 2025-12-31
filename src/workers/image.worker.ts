@@ -1,10 +1,8 @@
 /// <reference lib="webworker" />
 
-import heic2any from 'heic2any';
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import imageCompression from 'browser-image-compression';
-
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
 
@@ -29,7 +27,6 @@ self.onmessage = async (event) => {
       case 'jpg-to-png':
       case 'png-to-jpg':
       case 'webp-to-jpg':
-      case 'svg-to-png':
         await handleImageConversion(tool, payload.file);
         break;
       
@@ -76,32 +73,6 @@ function postProgress(progress: number, message: string) {
 async function handleImageConversion(tool: string, file: File) {
   postProgress(10, 'Loading image...');
   assertNotAborted();
-
-  if (tool === 'svg-to-png') {
-    const svgText = await file.text();
-    const sanitized = svgText.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '');
-
-    const svgBlob = new Blob([sanitized], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(svgBlob);
-
-    const img = new Image();
-    await new Promise((res, rej) => {
-      img.onload = res;
-      img.onerror = () => rej(new Error('Failed to load SVG image'));
-      img.src = url;
-    });
-
-    const canvas = new OffscreenCanvas(img.width, img.height);
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(img, 0, 0);
-
-    URL.revokeObjectURL(url);
-
-    postProgress(70, 'Converting...');
-    const blob = await canvas.convertToBlob({ type: 'image/png' });
-    sendResult(blob, file.name.replace(/\.svg$/i, '.png'));
-    return;
-  }
 
   const bitmap = await createImageBitmap(file);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -205,8 +176,7 @@ async function handlePassportPhoto(file: File) {
 ================================ */
 
 async function handleImageToPdf(files: File[]) {
-  const { PDFDocument } = PDFLib;
-  const pdf = await PDFDocument.create();
+  const pdfDoc = await PDFDocument.create();
 
   for (let i = 0; i < files.length; i++) {
     assertNotAborted();
@@ -216,8 +186,8 @@ async function handleImageToPdf(files: File[]) {
     let img;
 
     try {
-      if (files[i].type === 'image/jpeg') img = await pdf.embedJpg(buf);
-      else if (files[i].type === 'image/png') img = await pdf.embedPng(buf);
+      if (files[i].type === 'image/jpeg') img = await pdfDoc.embedJpg(buf);
+      else if (files[i].type === 'image/png') img = await pdfDoc.embedPng(buf);
       else continue;
     } catch (e) {
       console.error(`Skipping unsupported image ${files[i].name}: ${e}`);
@@ -225,11 +195,11 @@ async function handleImageToPdf(files: File[]) {
     }
 
 
-    const page = pdf.addPage([img.width, img.height]);
+    const page = pdfDoc.addPage([img.width, img.height]);
     page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
   }
 
-  const bytes = await pdf.save();
+  const bytes = await pdfDoc.save();
   sendResult(new Blob([bytes], { type: 'application/pdf' }), 'converted.pdf');
 }
 

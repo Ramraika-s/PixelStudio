@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,15 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, FileImage, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
 
-type WorkerMessage = {
-  type: 'progress' | 'result' | 'error';
-  progress?: number;
-  message?: string;
-  resultUrl?: string;
-  fileName?: string;
-  error?: string;
-};
-
 export default function SvgToPng() {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -25,44 +16,79 @@ export default function SvgToPng() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
-
-  useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, error } = event.data;
-      if (type === 'progress' && progress !== undefined && message) {
-        setProgress(progress);
-        setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName) {
-        setResult({ url: resultUrl, name: fileName });
-        setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
-        setIsProcessing(false);
-      }
-    };
-
-    return () => {
-      workerRef.current?.terminate();
-    };
-  }, []);
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
     handleReset();
     setFile(acceptedFiles[0]);
   };
 
-  const handleConvert = () => {
+  const handleConvert = async () => {
     if (!file) return;
+
     setIsProcessing(true);
     setProgress(0);
+    setProgressMessage('Starting conversion...');
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'svg-to-png', payload: { file } });
+
+    try {
+      setProgress(10);
+      setProgressMessage('Reading SVG file...');
+      const svgText = await file.text();
+      const sanitizedSvg = svgText.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '');
+      const svgBlob = new Blob([sanitizedSvg], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(svgBlob);
+      
+      setProgress(30);
+      setProgressMessage('Rendering SVG...');
+
+      const img = new window.Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Failed to load the SVG image. It might be invalid.'));
+        img.src = url;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      
+      if (!ctx) {
+          throw new Error('Could not get canvas context');
+      }
+
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+
+      setProgress(70);
+      setProgressMessage('Converting to PNG...');
+      
+      canvas.toBlob((blob) => {
+        if (!blob) {
+            setError('Failed to create PNG blob.');
+            setIsProcessing(false);
+            return;
+        }
+
+        const resultUrl = URL.createObjectURL(blob);
+        const newFileName = file.name.replace(/\.svg$/i, '.png');
+        setResult({ url: resultUrl, name: newFileName });
+        setProgress(100);
+        setProgressMessage('Conversion complete!');
+        setIsProcessing(false);
+      }, 'image/png');
+
+    } catch (err: any) {
+      setError(err.message || 'An unknown error occurred during conversion.');
+      setIsProcessing(false);
+    }
   };
 
   const handleReset = () => {
+    if (result?.url) {
+      URL.revokeObjectURL(result.url);
+    }
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
