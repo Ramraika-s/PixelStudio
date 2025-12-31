@@ -41,10 +41,6 @@ self.onmessage = async (event) => {
         await handlePassportPhoto(payload.file);
         break;
 
-      case 'heic-to-jpg':
-        await handleHeicToJpg(payload.file);
-        break;
-
       case 'image-to-pdf':
         await handleImageToPdf(payload.files);
         break;
@@ -203,23 +199,6 @@ async function handlePassportPhoto(file: File) {
   sendResult(blob!, file.name.replace(/\..+$/, '_passport.jpg'));
 }
 
-/* ================================
-   HEIC → JPG
-================================ */
-
-async function handleHeicToJpg(file: File) {
-  postProgress(30, 'Converting HEIC...');
-  assertNotAborted();
-
-  const result = await heic2any({
-    blob: file,
-    toType: 'image/jpeg',
-    quality: 0.9,
-  });
-
-  const blob = Array.isArray(result) ? result[0] : result;
-  sendResult(blob as Blob, file.name.replace(/\.(heic|heif)$/i, '.jpg'));
-}
 
 /* ================================
    Image → PDF

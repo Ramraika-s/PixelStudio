@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,15 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, FileImage, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
-
-type WorkerMessage = {
-  type: 'progress' | 'result' | 'error';
-  progress?: number;
-  message?: string;
-  resultUrl?: string;
-  fileName?: string;
-  error?: string;
-};
+import heic2any from 'heic2any';
 
 export default function HeicToJpg() {
   const [file, setFile] = useState<File | null>(null);
@@ -25,44 +17,49 @@ export default function HeicToJpg() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
-
-  useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, error } = event.data;
-      if (type === 'progress' && progress !== undefined && message) {
-        setProgress(progress);
-        setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName) {
-        setResult({ url: resultUrl, name: fileName });
-        setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
-        setIsProcessing(false);
-      }
-    };
-
-    return () => {
-      workerRef.current?.terminate();
-    };
-  }, []);
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
     handleReset();
     setFile(acceptedFiles[0]);
   };
 
-  const handleConvert = () => {
+  const handleConvert = async () => {
     if (!file) return;
     setIsProcessing(true);
     setProgress(0);
+    setProgressMessage('Starting conversion...');
     setResult(null);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'heic-to-jpg', payload: { file } });
+
+    try {
+      setProgress(30);
+      setProgressMessage('Converting HEIC to JPG...');
+      const conversionResult = await heic2any({
+        blob: file,
+        toType: 'image/jpeg',
+        quality: 0.9,
+      });
+
+      const convertedBlob = Array.isArray(conversionResult) ? conversionResult[0] : conversionResult;
+      
+      setProgress(100);
+      setProgressMessage('Conversion complete!');
+
+      const newFileName = file.name.replace(/\.(heic|heif)$/i, '.jpg');
+      const url = URL.createObjectURL(convertedBlob);
+      setResult({ url, name: newFileName });
+
+    } catch (err: any) {
+      setError(err.message || 'An unknown error occurred during conversion.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleReset = () => {
+    if (result?.url) {
+      URL.revokeObjectURL(result.url);
+    }
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
@@ -70,14 +67,14 @@ export default function HeicToJpg() {
     setResult(null);
     setError(null);
   };
-
+  
   return (
     <Card>
       <CardContent className="pt-6">
         {!file && (
           <FileDropzone
             onFilesAccepted={handleFileAccepted}
-            accept={{ 'image/heic': ['.heic'] }}
+            accept={{ 'image/heic': ['.heic'], 'image/heif': ['.heif'] }}
           />
         )}
 
