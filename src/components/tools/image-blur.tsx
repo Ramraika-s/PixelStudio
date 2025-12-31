@@ -116,13 +116,13 @@ export default function ImageBlur() {
         {file && !isProcessing && !result && (
           <div className="flex flex-col items-center gap-6">
              <div className="relative w-full max-w-sm p-4 border rounded-lg">
-                <Image
-                    src={filePreview!}
+                {filePreview && <Image
+                    src={filePreview}
                     alt="Image to process"
                     width={400}
                     height={300}
                     className="rounded-md object-contain"
-                />
+                />}
             </div>
             
             <div className="w-full max-w-sm space-y-4">
