@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
-import { tools, getToolBySlug } from '@/config/tools.tsx';
+import { tools, getToolBySlug } from '@/config/tools';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
 
-type ToolPageProps = {
+type PageProps = {
   params: {
     slug: string[];
   };
@@ -15,7 +15,7 @@ export async function generateStaticParams() {
   }));
 }
 
-export async function generateMetadata({ params }: ToolPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const slug = params.slug.join('/');
   const tool = getToolBySlug(slug);
 
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: ToolPageProps): Promise<Metad
   };
 }
 
-export default function ToolPage({ params }: ToolPageProps) {
+export default function ToolPage({ params }: PageProps) {
   const slug = params.slug.join('/');
   const tool = getToolBySlug(slug);
 

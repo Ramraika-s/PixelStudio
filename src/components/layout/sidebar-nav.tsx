@@ -8,8 +8,27 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { categories, getToolsByCategory } from '@/config/tools.tsx';
+import { categories as categoryData, tools as toolData } from '@/config/tools';
+import type { Tool, ToolCategory } from '@/lib/types';
 import Link from 'next/link';
+
+const categoryDetails: Record<string, Pick<ToolCategory, 'description'>> = {
+  converters: { description: 'Convert files from one format to another with ease.' },
+  'resizers-compressors': { description: 'Adjust image dimensions and file sizes for any need.' },
+  'editors-manipulators': { description: 'Edit and modify your images for various purposes.' },
+  'ai-tools': { description: 'Leverage AI for powerful image modifications.' },
+  'developer-data': { description: 'Handy tools for developers and data wrangling.' },
+  'fun-social': { description: 'Create memes and other fun social media assets.' },
+};
+
+const categories: ToolCategory[] = categoryData.map(category => ({
+  ...category,
+  ...categoryDetails[category.slug],
+}));
+
+function getToolsByCategory(categorySlug: string): Tool[] {
+  return toolData.filter((tool) => tool.category === categorySlug);
+}
 
 export default function SidebarNav() {
   const pathname = usePathname();
@@ -47,3 +66,5 @@ export default function SidebarNav() {
     </div>
   );
 }
+
+    

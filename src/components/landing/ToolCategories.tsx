@@ -1,7 +1,23 @@
 import Link from 'next/link';
-import { categories } from '@/config/tools.tsx';
+import { categories as categoryData } from '@/config/tools';
+import type { ToolCategory } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ArrowRight } from 'lucide-react';
+
+const categoryDetails: Record<string, Pick<ToolCategory, 'description'>> = {
+  converters: { description: 'Convert files from one format to another with ease.' },
+  'resizers-compressors': { description: 'Adjust image dimensions and file sizes for any need.' },
+  'editors-manipulators': { description: 'Edit and modify your images for various purposes.' },
+  'ai-tools': { description: 'Leverage AI for powerful image modifications.' },
+  'developer-data': { description: 'Handy tools for developers and data wrangling.' },
+  'fun-social': { description: 'Create memes and other fun social media assets.' },
+};
+
+const categories: ToolCategory[] = categoryData.map(category => ({
+  ...category,
+  ...categoryDetails[category.slug],
+}));
+
 
 export function ToolCategories() {
   return (
@@ -32,3 +48,5 @@ export function ToolCategories() {
     </section>
   );
 }
+
+    

@@ -241,7 +241,7 @@ async function handlePassportPhoto(file: File) {
 
 
   postProgress(60, 'Compressing...');
-  const jpegBuffer = await cropped.toBuffer({ format: 'jpeg', quality: 90 });
+  const jpegBuffer = await cropped.toBuffer({ format: 'jpeg' });
   
   const options = {
     maxSizeMB: 0.019, // 20KB
@@ -278,7 +278,7 @@ async function handlePassportPhotoUS(file: File) {
     });
   
     postProgress(70, 'Converting to JPEG...');
-    const jpegBuffer = await cropped.toBuffer({ format: 'jpeg', quality: 95 });
+    const jpegBuffer = await cropped.toBuffer({ format: 'jpeg' });
   
     sendResult(new Blob([jpegBuffer], { type: 'image/jpeg' }), file.name.replace(/\..+$/, '_passport_us.jpg'));
 }
