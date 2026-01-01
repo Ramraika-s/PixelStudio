@@ -18,7 +18,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader className="border-b">
+        <SidebarHeader>
           <div className="flex items-center gap-2">
             <Button variant="ghost" className="h-14 w-full justify-start px-3" asChild>
               <Link href="/">
