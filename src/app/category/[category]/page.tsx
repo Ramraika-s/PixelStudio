@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { categories, getCategoryBySlug, getToolsByCategory } from '@/config/tools';
+import { categories, getCategoryBySlug, getToolsByCategory } from '@/config/tools.tsx';
 import type { Metadata } from 'next';
 import { ToolCard } from '@/components/tool-card';
 
@@ -9,30 +9,28 @@ type CategoryPageProps = {
   };
 };
 
-export async function generateStaticParams() {
+export function generateStaticParams() {
   return categories.map((category) => ({
     category: category.slug,
   }));
 }
 
-export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
-  const awaitedParams = await params;
-  const category = getCategoryBySlug(awaitedParams.category);
+export function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+  const category = getCategoryBySlug(params.category);
 
   if (!category) {
-    return {};
+    return Promise.resolve({});
   }
 
-  return {
+  return Promise.resolve({
     title: `${category.name} | PixelStudio`,
     description: category.description,
-  };
+  });
 }
 
-export default async function CategoryPage({ params }: CategoryPageProps) {
-  const awaitedParams = await params;
-  const category = getCategoryBySlug(awaitedParams.category);
-  const tools = getToolsByCategory(awaitedParams.category);
+export default function CategoryPage({ params }: CategoryPageProps) {
+  const category = getCategoryBySlug(params.category);
+  const tools = getToolsByCategory(params.category);
 
   if (!category) {
     notFound();
