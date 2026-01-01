@@ -18,12 +18,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader>
+        <SidebarHeader className="border-b">
           <div className="flex items-center gap-2">
-            <Button variant="ghost" className="h-10 w-full justify-start px-2" asChild>
+            <Button variant="ghost" className="h-14 w-full justify-start px-3" asChild>
               <Link href="/">
-                <Logo />
-                <span className="font-bold text-lg">PixelStudio</span>
+                <Logo className="h-7 w-7" />
+                <span className="font-extrabold text-xl">PixelStudio</span>
               </Link>
             </Button>
           </div>
