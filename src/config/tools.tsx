@@ -2,6 +2,7 @@
 import type { Tool, ToolCategory } from '@/lib/types';
 import { Image as ImageIcon, Scissors, FileType, Code, Smile, Ruler, Wand2 } from 'lucide-react';
 import React, { lazy } from 'react';
+import ImageResizer from '@/components/tools/image-resizer';
 
 const JpgToPng = lazy(() => import('@/components/tools/jpg-to-png'));
 const PngToJpg = lazy(() => import('@/components/tools/png-to-jpg'));
@@ -16,7 +17,6 @@ const JpgToWebp = lazy(() => import('@/components/tools/jpg-to-webp'));
 const PngToWebp = lazy(() => import('@/components/tools/png-to-webp'));
 const ImageCompressor = lazy(() => import('@/components/tools/image-compressor'));
 const PassportPhotoMakerUS = lazy(() => import('@/components/tools/passport-photo-maker-us'));
-const ImageResizer = lazy(() => import('@/components/tools/image-resizer'));
 const BulkImageResizer = lazy(() => import('@/components/tools/bulk-image-resizer'));
 const ImageCropper = lazy(() => import('@/components/tools/image-cropper'));
 const ImageFlipRotate = lazy(() => import('@/components/tools/image-flip-rotate'));
@@ -86,8 +86,6 @@ const youtubePresets = [
     { name: 'Channel Icon', width: 800, height: 800 },
 ];
 
-const InstagramResizer = (props: any) => <ImageResizer {...props} presets={instagramPresets} defaultPreset='Square Post (1:1)' />;
-const YouTubeResizer = (props: any) => <ImageResizer {...props} presets={youtubePresets} defaultPreset='Video Thumbnail (16:9)' />;
 
 export const tools: Tool[] = [
   // Category A: Converters
@@ -99,15 +97,15 @@ export const tools: Tool[] = [
     component: JpgToPng,
     keywords: ['jpg to png', 'image converter', 'convert jpg'],
   },
-  { slug: 'png-to-jpg', name: 'PNG to JPG', description: 'Convert PNG images to JPG format.', category: 'converters', component: PngToJpg },
-  { slug: 'webp-to-jpg', name: 'WebP to JPG', description: 'Convert WebP images to JPG format.', category: 'converters', component: WebpToJpg },
-  { slug: 'heic-to-jpg', name: 'HEIC to JPG', description: 'Convert HEIC images to JPG format.', category: 'converters', component: HeicToJpg },
-  { slug: 'svg-to-png', name: 'SVG to PNG', description: 'Convert SVG vectors to PNG images.', category: 'converters', component: SvgToPng },
-  { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: ImageToPdf },
-  { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PdfToImage },
-  { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: IcoConverter },
-  { slug: 'jpg-to-webp', name: 'JPG to WebP', description: 'Convert JPG/JPEG images to WebP format.', category: 'converters', component: JpgToWebp },
-  { slug: 'png-to-webp', name: 'PNG to WebP', description: 'Convert PNG images to WebP format.', category: 'converters', component: PngToWebp },
+  { slug: 'png-to-jpg', name: 'PNG to JPG', description: 'Convert PNG images to JPG format.', category: 'converters', component: PngToJpg, keywords: ['png to jpg', 'convert png', 'image converter'] },
+  { slug: 'webp-to-jpg', name: 'WebP to JPG', description: 'Convert WebP images to JPG format.', category: 'converters', component: WebpToJpg, keywords: ['webp to jpg', 'convert webp', 'image format'] },
+  { slug: 'heic-to-jpg', name: 'HEIC to JPG', description: 'Convert HEIC images to JPG format.', category: 'converters', component: HeicToJpg, keywords: ['heic to jpg', 'heif to jpg', 'apple image converter'] },
+  { slug: 'svg-to-png', name: 'SVG to PNG', description: 'Convert SVG vectors to PNG images.', category: 'converters', component: SvgToPng, keywords: ['svg to png', 'vector to raster', 'svg converter'] },
+  { slug: 'image-to-pdf', name: 'Image to PDF', description: 'Combine multiple images into a single PDF.', category: 'converters', component: ImageToPdf, keywords: ['image to pdf', 'jpg to pdf', 'png to pdf'] },
+  { slug: 'pdf-to-image', name: 'PDF to Image', description: 'Extract pages from a PDF as images.', category: 'converters', component: PdfToImage, keywords: ['pdf to image', 'pdf to jpg', 'extract from pdf'] },
+  { slug: 'ico-converter', name: 'ICO Converter', description: 'Create a .ico favicon from an image.', category: 'developer-data', component: IcoConverter, keywords: ['ico converter', 'favicon generator', 'image to ico'] },
+  { slug: 'jpg-to-webp', name: 'JPG to WebP', description: 'Convert JPG/JPEG images to WebP format.', category: 'converters', component: JpgToWebp, keywords: ['jpg to webp', 'image optimization', 'next-gen formats'] },
+  { slug: 'png-to-webp', name: 'PNG to WebP', description: 'Convert PNG images to WebP format.', category: 'converters', component: PngToWebp, keywords: ['png to webp', 'image optimization', 'webp converter'] },
 
 
   // Category B: Resizers & Compressors
@@ -140,7 +138,7 @@ export const tools: Tool[] = [
     name: 'Resize for Instagram', 
     description: 'Quickly resize images for Instagram posts, stories, and reels.', 
     category: 'resizers-compressors', 
-    component: InstagramResizer,
+    component: (props: any) => <ImageResizer {...props} presets={instagramPresets} defaultPreset='Square Post (1:1)' />,
     keywords: ['instagram resizer', 'social media image', 'post size'],
   },
   { 
@@ -148,7 +146,7 @@ export const tools: Tool[] = [
     name: 'Resize for YouTube', 
     description: 'Create thumbnails and channel art for YouTube.', 
     category: 'resizers-compressors',
-    component: YouTubeResizer,
+    component: (props: any) => <ImageResizer {...props} presets={youtubePresets} defaultPreset='Video Thumbnail (16:9)' />,
     keywords: ['youtube thumbnail', 'channel art', 'video image'],
   },
   { 
@@ -162,26 +160,26 @@ export const tools: Tool[] = [
 
   // Category C: Editors & Manipulators
   { slug: 'remove-background', name: 'Remove Background (AI)', description: 'Automatically remove the background from an image using AI.', category: 'editors-manipulators', component: RemoveBackground, keywords: ['background remover', 'transparent background', 'cutout'] },
-  { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: ImageCropper },
-  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: ImageFlipRotate },
-  { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: RoundedCorners },
-  { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: GrayscaleFilter },
-  { slug: 'brightness-contrast-sharpen', name: 'Image Adjustments', description: 'Adjust brightness, contrast, and sharpness.', category: 'editors-manipulators', component: BrightnessContrast },
-  { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: ImageBlur },
-  { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: WatermarkAdder },
+  { slug: 'image-cropper', name: 'Image Cropper', description: 'Crop images to a specific aspect ratio or size.', category: 'editors-manipulators', component: ImageCropper, keywords: ['crop image', 'photo cutter', 'aspect ratio'] },
+  { slug: 'image-flip-rotate', name: 'Flip & Rotate Image', description: 'Flip or rotate images horizontally or vertically.', category: 'editors-manipulators', component: ImageFlipRotate, keywords: ['flip image', 'rotate image', 'mirror photo'] },
+  { slug: 'rounded-corners', name: 'Rounded Corners', description: 'Add rounded corners to your images.', category: 'editors-manipulators', component: RoundedCorners, keywords: ['rounded image', 'corner radius', 'photo shape'] },
+  { slug: 'grayscale-filter', name: 'Grayscale Filter', description: 'Convert a color image to black and white.', category: 'editors-manipulators', component: GrayscaleFilter, keywords: ['grayscale image', 'black and white photo', 'desaturate'] },
+  { slug: 'brightness-contrast-sharpen', name: 'Image Adjustments', description: 'Adjust brightness, contrast, and sharpness.', category: 'editors-manipulators', component: BrightnessContrast, keywords: ['photo editor', 'adjust brightness', 'sharpen image'] },
+  { slug: 'image-blur', name: 'Image Blur', description: 'Apply a blur effect to your images.', category: 'editors-manipulators', component: ImageBlur, keywords: ['blur image', 'background blur', 'focus effect'] },
+  { slug: 'watermark-adder', name: 'Watermark Adder', description: 'Add a text or image watermark to your photos.', category: 'editors-manipulators', component: WatermarkAdder, keywords: ['add watermark', 'protect image', 'photo signature'] },
   
   // Category D: Developer & Data Tools
-  { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: ImageToBase64 },
-  { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: Base64ToImage },
-  { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: ColorPickerFromImage },
-  { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: QrCodeGenerator },
-  { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera or an image.', category: 'developer-data', component: QrCodeScanner },
-  { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format, validate, and minify JSON data.', category: 'developer-data', component: JsonFormatter },
-  { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use by removing redundant data.', category: 'developer-data', component: SvgOptimizer },
+  { slug: 'image-to-base64', name: 'Image to Base64', description: 'Encode an image file into a Base64 string.', category: 'developer-data', component: ImageToBase64, keywords: ['image to base64', 'base64 encode', 'data uri'] },
+  { slug: 'base64-to-image', name: 'Base64 to Image', description: 'Decode a Base64 string into an image file.', category: 'developer-data', component: Base64ToImage, keywords: ['base64 to image', 'base64 decode', 'image from string'] },
+  { slug: 'color-picker-from-image', name: 'Color Picker from Image', description: 'Pick colors from an uploaded image.', category: 'developer-data', component: ColorPickerFromImage, keywords: ['color picker', 'hex code finder', 'image color'] },
+  { slug: 'qr-code-generator', name: 'QR Code Generator', description: 'Generate a QR code from text or a URL.', category: 'developer-data', component: QrCodeGenerator, keywords: ['qr code generator', 'create qr code', 'free qr'] },
+  { slug: 'qr-code-scanner', name: 'QR Code Scanner', description: 'Scan a QR code using your camera or an image.', category: 'developer-data', component: QrCodeScanner, keywords: ['qr code scanner', 'read qr code', 'online scanner'] },
+  { slug: 'json-formatter', name: 'JSON Formatter', description: 'Format, validate, and minify JSON data.', category: 'developer-data', component: JsonFormatter, keywords: ['json formatter', 'json beautifier', 'json validator', 'json minify'] },
+  { slug: 'svg-optimizer', name: 'SVG Optimizer', description: 'Optimize SVG files for web use by removing redundant data.', category: 'developer-data', component: SvgOptimizer, keywords: ['svg optimizer', 'svgo', 'compress svg'] },
 
   // Category E: Fun / Social
-  { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: MemeGenerator },
-  { slug: 'emoji-to-image', name: 'Emoji to Image', description: 'Convert an emoji into a high-resolution image.', category: 'fun-social', component: EmojiToImage },
+  { slug: 'meme-generator', name: 'Meme Generator', description: 'Create classic memes with top and bottom text.', category: 'fun-social', component: MemeGenerator, keywords: ['meme generator', 'create meme', 'free meme maker'] },
+  { slug: 'emoji-to-image', name: 'Emoji to Image', description: 'Convert an emoji into a high-resolution image.', category: 'fun-social', component: EmojiToImage, keywords: ['emoji to png', 'download emoji', 'big emoji'] },
 ];
 
 
