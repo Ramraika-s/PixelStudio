@@ -22,10 +22,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" className="h-14 w-full justify-start px-3" asChild>
+            <Button variant="ghost" className="h-16 w-full justify-start px-3" asChild>
               <Link href="/">
-                <Logo className="h-7 w-7" />
-                <span className="font-extrabold text-xl">PixelStudio</span>
+                <Logo className="h-8 w-8" />
+                <span className="font-extrabold text-2xl">PixelStudio</span>
               </Link>
             </Button>
           </div>
@@ -34,15 +34,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <SidebarNav />
         </SidebarContent>
         <SidebarFooter>
-          <ThemeToggle />
+          {/* Footer can be used for other items if needed */}
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background/80 px-4 backdrop-blur-sm md:hidden">
-          <SidebarTrigger />
-          <div className="flex items-center gap-2 font-bold">
-            <Logo />
-            PixelStudio
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-sm sm:px-6">
+          <div className="flex items-center gap-4">
+            <SidebarTrigger className="md:hidden" />
+            <div className="hidden items-center gap-2 font-bold md:flex">
+              {/* Optional: Breadcrumbs or title could go here */}
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
           </div>
         </header>
         <main className="flex-1 p-4 md:p-6 lg:p-8">
