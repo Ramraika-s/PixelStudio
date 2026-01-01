@@ -103,7 +103,8 @@ export default function WebpToJpg() {
           <div className="flex flex-col items-center gap-4">
             <p className="font-semibold">{progressMessage}</p>
             <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}%</p>sin>
+            <p className="text-sm text-muted-foreground">{progress}%</p>
+          </div>
         )}
 
         {error && (
