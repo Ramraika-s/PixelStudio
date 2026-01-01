@@ -8,11 +8,13 @@ import {
   SidebarContent,
   SidebarInset,
   SidebarTrigger,
+  SidebarFooter,
 } from '@/components/ui/sidebar';
 import SidebarNav from '@/components/layout/sidebar-nav';
 import { Logo } from '@/components/logo';
 import { Button } from '../ui/button';
 import Link from 'next/link';
+import { ThemeToggle } from '../theme-toggle';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -31,6 +33,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <SidebarContent>
           <SidebarNav />
         </SidebarContent>
+        <SidebarFooter>
+          <ThemeToggle />
+        </SidebarFooter>
       </Sidebar>
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background/80 px-4 backdrop-blur-sm md:hidden">
