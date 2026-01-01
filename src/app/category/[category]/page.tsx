@@ -1,31 +1,19 @@
+
 import { notFound } from 'next/navigation';
-import { categories, tools } from '@/config/tools';
 import type { Metadata } from 'next';
 import { ToolCard } from '@/components/tool-card';
 import type { Tool, ToolCategory } from '@/lib/types';
+import { getCategoryBySlug, getToolsByCategory } from '@/lib/tool-utils';
 
-type PageProps = {
-  params: {
-    category: string;
-  };
-};
-
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const { categories } = await import('@/lib/tool-utils');
   return categories.map((category) => ({
     category: category.slug,
   }));
 }
 
-function getCategoryBySlug(slug: string): ToolCategory | undefined {
-    return categories.find((category) => category.slug === slug);
-}
-
-function getToolsByCategory(categorySlug: string): Tool[] {
-    return tools.filter((tool) => tool.category === categorySlug);
-}
-
-
-export function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params: promiseParams }: { params: Promise<{ category: string }> }): Promise<Metadata> {
+  const params = await promiseParams;
   const category = getCategoryBySlug(params.category);
 
   if (!category) {
@@ -47,7 +35,8 @@ export function generateMetadata({ params }: PageProps): Promise<Metadata> {
   });
 }
 
-export default function CategoryPage({ params }: PageProps) {
+export default async function Page({ params: promiseParams }: { params: Promise<{ category: string }> }) {
+  const params = await promiseParams;
   const category = getCategoryBySlug(params.category);
   const toolsInCategory = getToolsByCategory(params.category);
 
@@ -78,5 +67,3 @@ export default function CategoryPage({ params }: PageProps) {
     </div>
   );
 }
-
-    

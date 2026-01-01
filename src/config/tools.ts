@@ -1,48 +1,16 @@
-
-import type { ToolCategory, Tool } from '@/lib/types';
-import {
-  FileType,
-  Ruler,
-  Scissors,
-  Wand2,
-  Code,
-  Smile,
-} from 'lucide-react';
+import type { Tool, ToolCategory } from '@/lib/types';
+import { FileType, Ruler, Scissors, Wand2, Code, Smile } from 'lucide-react';
 
 // This file contains only the raw data for tools and categories, without any component imports.
 // This prevents circular dependencies and initialization errors.
 
 export const categories: Omit<ToolCategory, 'description'>[] = [
-  {
-    name: 'Converters',
-    slug: 'converters',
-    icon: FileType,
-  },
-  {
-    name: 'Resizers & Compressors',
-    slug: 'resizers-compressors',
-    icon: Ruler,
-  },
-  {
-    name: 'Editors & Manipulators',
-    slug: 'editors-manipulators',
-    icon: Scissors,
-  },
-  {
-    name: 'AI Tools',
-    slug: 'ai-tools',
-    icon: Wand2,
-  },
-  {
-    name: 'Developer & Data Tools',
-    slug: 'developer-data',
-    icon: Code,
-  },
-  {
-    name: 'Fun & Social',
-    slug: 'fun-social',
-    icon: Smile,
-  },
+  { name: 'Converters', slug: 'converters', icon: FileType },
+  { name: 'Resizers & Compressors', slug: 'resizers-compressors', icon: Ruler },
+  { name: 'Editors & Manipulators', slug: 'editors-manipulators', icon: Scissors },
+  { name: 'AI Tools', slug: 'ai-tools', icon: Wand2 },
+  { name: 'Developer & Data Tools', slug: 'developer-data', icon: Code },
+  { name: 'Fun & Social', slug: 'fun-social', icon: Smile },
 ];
 
 export const tools: Omit<Tool, 'component'>[] = [
@@ -289,5 +257,3 @@ export const tools: Omit<Tool, 'component'>[] = [
     keywords: ['emoji to png', 'download emoji', 'big emoji'],
   },
 ];
-
-    

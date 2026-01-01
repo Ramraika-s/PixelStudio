@@ -1,7 +1,7 @@
 
-import type { Tool, ToolCategory } from '@/lib/types';
+import type { Tool } from '@/lib/types';
 import React, { lazy } from 'react';
-import { categories as categoryData, tools as toolData } from './tools';
+import { tools as toolData } from './tools';
 import ImageResizer from '@/components/tools/image-resizer';
 
 // Lazy load all tool components
@@ -37,8 +37,8 @@ const SvgOptimizer = lazy(() => import('@/components/tools/svg-optimizer'));
 const MemeGenerator = lazy(() => import('@/components/tools/meme-generator'));
 const EmojiToImage = lazy(() => import('@/components/tools/emoji-to-image'));
 
-// --- Component and Description Mapping ---
-const toolDetails: Record<string, Pick<Tool, 'component'>> = {
+// --- Component Mapping ---
+const toolComponentMapping: Record<string, Pick<Tool, 'component'>> = {
   'jpg-to-png': { component: JpgToPng },
   'png-to-jpg': { component: PngToJpg },
   'webp-to-jpg': { component: WebpToJpg },
@@ -74,15 +74,6 @@ const toolDetails: Record<string, Pick<Tool, 'component'>> = {
   'emoji-to-image': { component: EmojiToImage },
 };
 
-const categoryDetails: Record<string, Pick<ToolCategory, 'description'>> = {
-  converters: { description: 'Convert files from one format to another with ease.' },
-  'resizers-compressors': { description: 'Adjust image dimensions and file sizes for any need.' },
-  'editors-manipulators': { description: 'Edit and modify your images for various purposes.' },
-  'ai-tools': { description: 'Leverage AI for powerful image modifications.' },
-  'developer-data': { description: 'Handy tools for developers and data wrangling.' },
-  'fun-social': { description: 'Create memes and other fun social media assets.' },
-};
-
 const instagramPresets = [
   { name: 'Square Post (1:1)', width: 1080, height: 1080 },
   { name: 'Portrait Post (4:5)', width: 1080, height: 1350 },
@@ -96,29 +87,9 @@ const youtubePresets = [
   { name: 'Channel Icon', width: 800, height: 800 },
 ];
 
-// --- Final Exports ---
-// Combine the raw data with the component/description mapping
+// --- Final Export ---
+// Combine the raw data with the component mapping
 export const tools: Tool[] = toolData.map(tool => ({
   ...tool,
-  ...toolDetails[tool.slug],
+  ...toolComponentMapping[tool.slug],
 }));
-
-export const categories: ToolCategory[] = categoryData.map(category => ({
-  ...category,
-  ...categoryDetails[category.slug],
-}));
-
-// --- Helper Functions ---
-export function getToolsByCategory(categorySlug: string): Tool[] {
-  return tools.filter((tool) => tool.category === categorySlug);
-}
-
-export function getCategoryBySlug(categorySlug: string): ToolCategory | undefined {
-  return categories.find((category) => category.slug === categorySlug);
-}
-
-export function getToolBySlug(toolSlug: string): Tool | undefined {
-  return tools.find((tool) => tool.slug === toolSlug);
-}
-
-    

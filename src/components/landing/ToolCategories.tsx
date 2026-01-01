@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { categories as categoryData } from '@/config/tools';
+import { categories as categoryData } from '@/lib/tool-utils';
 import type { ToolCategory } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ArrowRight } from 'lucide-react';
@@ -15,7 +15,7 @@ const categoryDetails: Record<string, Pick<ToolCategory, 'description'>> = {
 
 const categories: ToolCategory[] = categoryData.map(category => ({
   ...category,
-  ...categoryDetails[category.slug],
+  ...(categoryDetails[category.slug] || {})
 }));
 
 

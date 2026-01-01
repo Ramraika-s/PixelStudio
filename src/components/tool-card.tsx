@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import type { Tool } from '@/lib/types';
 
 interface ToolCardProps {
-  tool: Tool;
+  tool: Omit<Tool, 'component'>;
 }
 
 export function ToolCard({ tool }: ToolCardProps) {

@@ -1,21 +1,17 @@
 import { notFound } from 'next/navigation';
-import { tools, getToolBySlug } from '@/config/tools';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
-
-type PageProps = {
-  params: {
-    slug: string[];
-  };
-};
+import { getToolBySlug } from '@/lib/tool-utils';
 
 export async function generateStaticParams() {
+  const { tools } = await import('@/lib/tool-utils');
   return tools.map((tool) => ({
     slug: tool.slug.split('/'),
   }));
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params: promiseParams }: { params: Promise<{ slug: string[] }> }): Promise<Metadata> {
+  const params = await promiseParams;
   const slug = params.slug.join('/');
   const tool = getToolBySlug(slug);
 
@@ -33,7 +29,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default function ToolPage({ params }: PageProps) {
+export default async function Page({ params: promiseParams }: { params: Promise<{ slug: string[] }> }) {
+  const params = await promiseParams;
   const slug = params.slug.join('/');
   const tool = getToolBySlug(slug);
 
