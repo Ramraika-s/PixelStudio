@@ -1,3 +1,4 @@
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Metadata } from 'next';
 
@@ -14,46 +15,60 @@ export default function PrivacyPolicyPage() {
           <CardTitle className="text-3xl font-headline">Privacy Policy</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          <p className="text-muted-foreground">Last updated: {new Date().toLocaleDateString()}</p>
+          <p className="text-muted-foreground">Last Updated: January 1, 2026</p>
 
           <div className="space-y-2">
-            <h2 className="text-xl font-semibold font-headline">The Core Principle: Your Privacy is Guaranteed</h2>
+            <h2 className="text-xl font-semibold font-headline">1. The Core Promise: Zero-Knowledge Architecture</h2>
             <p>
-              PixelStudio is built from the ground up with privacy as its absolute priority. We want to be crystal clear: <strong>we do not collect, store, or transmit any of your personal data or files.</strong>
+              PixelStudio is designed with a privacy-first architecture. Unlike traditional online converters, we do not require you to upload files to a cloud server.
             </p>
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-xl font-semibold font-headline">How Our Tools Work</h2>
-            <p>
-              All file processing, conversion, and manipulation performed by the tools on this website happen entirely within your own web browser on your computer (client-side). Your files are never uploaded to our servers or any third-party server.
-            </p>
-            <p>
-              When you select a file, it is opened directly by your browser. The JavaScript code that runs the tool processes the file locally, and the output is generated for you to download. At no point does your data leave your machine.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-xl font-semibold font-headline">Data We Don't Collect</h2>
-            <ul className="list-disc list-inside space-y-1 pl-4">
-              <li>We do not collect personal information like your name, email address, or IP address.</li>
-              <li>We do not collect the files you upload or process.</li>
-              <li>We do not use tracking cookies that identify you personally.</li>
-              <li>We do not use any third-party analytics services that track user behavior.</li>
+            <ul className="list-disc list-inside space-y-1 pl-4 font-semibold">
+                <li>We do not see your files.</li>
+                <li>We do not store your files.</li>
+                <li>We do not transfer your files.</li>
             </ul>
+            <p>
+                All manipulation (compressing, cropping, converting) happens mathematically inside your web browser’s memory using JavaScript and WebAssembly.
+            </p>
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-xl font-semibold font-headline">Why This Matters</h2>
+            <h2 className="text-xl font-semibold font-headline">2. Information We Collect</h2>
+            <p>Because we do not have a backend database for users, our data collection is minimal:</p>
+            <h3 className="font-semibold pt-2">A. Automatically Collected Data (Hosting Logs)</h3>
+            <p>While PixelStudio does not track you, our hosting provider (e.g., Vercel/Netlify/GitHub Pages) may collect standard server logs for security and performance monitoring. This may include:</p>
+            <ul className="list-disc list-inside space-y-1 pl-4">
+              <li>IP Address (for DDoS protection)</li>
+              <li>User-Agent (Browser type)</li>
+              <li>Referrer URL</li>
+            </ul>
+            <h3 className="font-semibold pt-2">B. Local Storage (On Your Device)</h3>
+            <p>We may use your browser’s localStorage to save your preferences (e.g., Dark Mode setting, recent tool selection). This data lives on your device and is never sent to us.</p>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xl font-semibold font-headline">3. Analytics and Cookies</h2>
+            <p><strong>Cookies:</strong> We do not use tracking cookies or advertising cookies.</p>
+            <p><strong>Analytics:</strong> We do not currently use third-party analytics (like Google Analytics). If we integrate privacy-friendly analytics in the future (like Plausible or Umami), this policy will be updated to reflect that they collect only anonymized usage data.</p>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xl font-semibold font-headline">4. External Links</h2>
             <p>
-              By processing everything in your browser, we eliminate the risk of your data being intercepted, sold, or mishandled. You can use our tools with complete confidence that your sensitive documents and images remain private.
+              Our website may contain links to external sites (e.g., GitHub repositories or documentation). We are not responsible for the content or privacy practices of these third-party sites.
             </p>
           </div>
           
           <div className="space-y-2">
-            <h2 className="text-xl font-semibold font-headline">Changes to This Policy</h2>
+            <h2 className="text-xl font-semibold font-headline">5. Children’s Privacy</h2>
             <p>
-              If we ever change how our tools work in a way that affects your privacy, we will update this policy. However, our commitment to client-side processing and zero data collection is fundamental to our mission.
+              PixelStudio does not knowingly collect any personal identifiable information from children under the age of 13. Since we do not collect personal data at all, this Service is safe for all ages, provided it is used in accordance with the Terms of Service.
+            </p>
+          </div>
+           <div className="space-y-2">
+            <h2 className="text-xl font-semibold font-headline">6. Contact Us</h2>
+            <p>
+              If you have questions about the security of our client-side architecture, please contact the developer at: shivamramraika.dev@gmail.com.
             </p>
           </div>
         </CardContent>
