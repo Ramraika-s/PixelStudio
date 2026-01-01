@@ -44,9 +44,18 @@ export default function Home() {
           </div>
         </section>
       </div>
-      <footer className="mt-auto py-6">
+      <footer className="mt-12 py-8 bg-muted/50">
         <div className="container mx-auto px-4 text-center text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} PixelStudio. All Rights Reserved.</p>
+          <div className="flex flex-col sm:flex-row justify-center items-center gap-4 mb-4">
+            <Link href="/privacy-policy" className="text-sm hover:text-primary transition-colors">
+              Privacy Policy
+            </Link>
+            <span className="hidden sm:inline">|</span>
+            <Link href="/terms-and-conditions" className="text-sm hover:text-primary transition-colors">
+              Terms & Conditions
+            </Link>
+          </div>
+          <p className="text-sm">&copy; {new Date().getFullYear()} PixelStudio. All Rights Reserved.</p>
         </div>
       </footer>
     </div>
