@@ -44,7 +44,7 @@ export default function BulkImageResizer() {
   const [percentage, setPercentage] = useState(50);
   const [keepAspectRatio, setKeepAspectRatio] = useState(true);
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const dragItem = useRef<number | null>(null);
   const dragOverItem = useRef<number | null>(null);
   

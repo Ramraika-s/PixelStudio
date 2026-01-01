@@ -34,7 +34,7 @@ export default function QrCodeGenerator() {
     }, [text]);
     
     const handleShare = async () => {
-        if (navigator.share && qrCodeUrl) {
+        if ("share" in navigator && qrCodeUrl) {
             try {
                 const blob = await (await fetch(qrCodeUrl)).blob();
                 const file = new File([blob], "qrcode.png", { type: "image/png" });
@@ -86,7 +86,7 @@ export default function QrCodeGenerator() {
                                     <Download className="mr-2 h-4 w-4" /> Download
                                 </a>
                             </Button>
-                           {navigator.share && <Button variant="outline" onClick={handleShare}>
+                           {"share" in navigator && <Button variant="outline" onClick={handleShare}>
                                 <Share2 className="mr-2 h-4 w-4" /> Share
                             </Button>}
                         </div>

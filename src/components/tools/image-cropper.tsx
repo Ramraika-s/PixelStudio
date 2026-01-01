@@ -41,7 +41,7 @@ export default function ImageCropper() {
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
   const [naturalImageSize, setNaturalImageSize] = useState({ width: 0, height: 0 });
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);

@@ -26,7 +26,7 @@ export default function ImageToPdf() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   
   const dragItem = useRef<number | null>(null);
   const dragOverItem = useRef<number | null>(null);

@@ -38,7 +38,7 @@ export default function ImageCompressor() {
   const [quality, setQuality] = useState(80);
   const [targetSize, setTargetSize] = useState(500); // in KB
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const originalSizeKB = useRef(0);
 

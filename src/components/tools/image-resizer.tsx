@@ -50,7 +50,7 @@ export default function ImageResizer({ presets, defaultPreset }: ImageResizerPro
   const [keepAspectRatio, setKeepAspectRatio] = useState(true);
   const originalDimensions = useRef<{w: number, h: number} | null>(null);
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
 
   useEffect(() => {

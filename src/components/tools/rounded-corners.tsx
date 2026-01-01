@@ -30,7 +30,7 @@ export default function RoundedCorners() {
   const [radius, setRadius] = useState(20); // As percentage
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });

@@ -25,7 +25,7 @@ export default function WebpToJpg() {
   const [progressMessage, setProgressMessage] = useState('');
   const [result, setResult] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
@@ -103,8 +103,7 @@ export default function WebpToJpg() {
           <div className="flex flex-col items-center gap-4">
             <p className="font-semibold">{progressMessage}</p>
             <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}%</p>
-          </div>
+            <p className="text-sm text-muted-foreground">{progress}%</p>sin>
         )}
 
         {error && (

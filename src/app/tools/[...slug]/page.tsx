@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { tools, getToolBySlug } from '@/config/tools.tsx';
+import { tools, getToolBySlug } from '@/config/tools';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
 

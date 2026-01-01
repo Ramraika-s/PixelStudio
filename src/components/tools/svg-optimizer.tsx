@@ -32,7 +32,7 @@ export default function SvgOptimizer() {
   const [result, setResult] = useState<{ url: string; name: string; originalSize: number; optimizedSize: number; } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
 
   useEffect(() => {

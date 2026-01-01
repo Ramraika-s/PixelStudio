@@ -1,10 +1,9 @@
-
 /// <reference lib="webworker" />
 
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import imageCompression from 'browser-image-compression';
-import { Image, Font } from 'image-js';
+import { Image } from 'image-js';
 import { removeBackground, preload } from '@imgly/background-removal';
 
 
@@ -134,18 +133,18 @@ function postProgress(progress: number, message: string) {
 
 async function getOutputBlob(image: Image, originalFileType: string): Promise<{ blob: Blob, name: string }> {
     const ext = originalFileType.split('/')[1] || 'jpeg';
-    let mimeType: string;
+    let mimeType: 'image/png' | 'image/jpeg';
     let newName: string;
-    let buffer: ArrayBuffer;
+    let buffer: Uint8Array;
 
     if (ext === 'png') {
         mimeType = 'image/png';
         newName = 'image.png';
-        buffer = await image.toBuffer('png');
+        buffer = await image.toBuffer({ format: 'png' });
     } else {
         mimeType = 'image/jpeg';
         newName = 'image.jpg';
-        buffer = await image.toBuffer('jpeg');
+        buffer = await image.toBuffer({ format: 'jpeg' });
     }
 
     return {
@@ -242,7 +241,7 @@ async function handlePassportPhoto(file: File) {
 
 
   postProgress(60, 'Compressing...');
-  const jpegBuffer = await cropped.toBuffer('jpeg', { quality: 90 });
+  const jpegBuffer = await cropped.toBuffer({ format: 'jpeg', quality: 90 });
   
   const options = {
     maxSizeMB: 0.019, // 20KB
@@ -279,7 +278,7 @@ async function handlePassportPhotoUS(file: File) {
     });
   
     postProgress(70, 'Converting to JPEG...');
-    const jpegBuffer = await cropped.toBuffer('jpeg', { quality: 95 });
+    const jpegBuffer = await cropped.toBuffer({ format: 'jpeg', quality: 95 });
   
     sendResult(new Blob([jpegBuffer], { type: 'image/jpeg' }), file.name.replace(/\..+$/, '_passport_us.jpg'));
 }
@@ -326,14 +325,14 @@ async function handleImageResize(file: File, width: number, height: number) {
 
     postProgress(80, `Encoding image...`);
     const ext = file.name.split('.').pop()?.toLowerCase();
-    let outputBuffer: ArrayBuffer;
+    let outputBuffer: Uint8Array;
     let mimeType: string;
 
     if (ext === 'png') {
-      outputBuffer = await resized.toBuffer('png');
+      outputBuffer = await resized.toBuffer({ format: 'png' });
       mimeType = 'image/png';
     } else {
-      outputBuffer = await resized.toBuffer('jpeg');
+      outputBuffer = await resized.toBuffer({ format: 'jpeg' });
       mimeType = 'image/jpeg';
     }
 
@@ -379,14 +378,14 @@ async function handleBulkImageResize(payload: any) {
         const resized = image.resize({ width: newWidth, height: newHeight });
         
         const ext = file.name.split('.').pop()?.toLowerCase();
-        let outputBuffer: ArrayBuffer;
+        let outputBuffer: Uint8Array;
         let mimeType: string;
 
         if (ext === 'png') {
-            outputBuffer = await resized.toBuffer('png');
+            outputBuffer = await resized.toBuffer({ format: 'png' });
             mimeType = 'image/png';
         } else {
-            outputBuffer = await resized.toBuffer('jpeg');
+            outputBuffer = await resized.toBuffer({ format: 'jpeg' });
             mimeType = 'image/jpeg';
         }
         
@@ -454,7 +453,7 @@ async function handlePdfToImage(file: File) {
 
     const canvas = new OffscreenCanvas(viewport.width, viewport.height);
     const ctx = canvas.getContext('2d')!;
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport }).promise;
 
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
     results.push({
@@ -560,7 +559,7 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
 
     postProgress(90, 'Encoding image...');
     // Must use PNG to preserve transparency
-    const outputBuffer = await image.toBuffer('png');
+    const outputBuffer = await image.toBuffer({ format: 'png' });
     const blob = new Blob([outputBuffer], { type: 'image/png' });
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
 }
@@ -992,7 +991,7 @@ async function handleBackgroundRemoval(file: File) {
 
     try {
         // Configuration for the AI
-        const config = {
+        const config: any = {
             // This enables progress tracking updates
             progress: (key: string, current: number, total: number) => {
                 // key is usually 'fetch' (downloading model) or 'compute' (processing image)

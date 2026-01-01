@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -34,7 +33,7 @@ export default function MemeGenerator() {
   const [textSize, setTextSize] = useState(10); // Default size as percentage
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
 

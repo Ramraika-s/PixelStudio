@@ -30,7 +30,7 @@ export default function PdfToImage() {
   const [progressMessage, setProgressMessage] = useState('');
   const [results, setResults] = useState<WorkerResult[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });

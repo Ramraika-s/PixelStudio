@@ -38,7 +38,7 @@ export default function ImageBlur() {
   const [focusPoint, setFocusPoint] = useState({ x: 50, y: 50 }); // as percentage
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | null>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

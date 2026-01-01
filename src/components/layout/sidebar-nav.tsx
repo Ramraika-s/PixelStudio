@@ -8,7 +8,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { categories, getToolsByCategory } from '@/config/tools.tsx';
+import { categories, getToolsByCategory } from '@/config/tools';
 import Link from 'next/link';
 
 export default function SidebarNav() {
