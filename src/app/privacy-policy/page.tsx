@@ -68,7 +68,7 @@ export default function PrivacyPolicyPage() {
            <div className="space-y-2">
             <h2 className="text-xl font-semibold font-headline">6. Contact Us</h2>
             <p>
-              If you have questions about the security of our client-side architecture, please contact the developer at: shivamramraika.dev@gmail.com.
+              If you have questions about the security of our client-side architecture, please contact the developer at: <a href="mailto:shivamramraika.dev@gmail.com" className="text-primary hover:underline">developer mail</a>.
             </p>
           </div>
         </CardContent>
