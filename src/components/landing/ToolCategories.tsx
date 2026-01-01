@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { categories } from '@/config/tools';
+import { categories } from '@/config/tools.tsx';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ArrowRight } from 'lucide-react';
 

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { categories, getCategoryBySlug, getToolsByCategory } from '@/config/tools';
+import { categories, getCategoryBySlug, getToolsByCategory } from '@/config/tools.tsx';
 import type { Metadata } from 'next';
 import { ToolCard } from '@/components/tool-card';
 
