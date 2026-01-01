@@ -1,3 +1,4 @@
+
 "use client";
 
 import { usePathname } from 'next/navigation';
@@ -10,7 +11,8 @@ import {
 } from '@/components/ui/sidebar';
 import type { Tool, ToolCategory } from '@/lib/types';
 import Link from 'next/link';
-import { categories as categoryData, getToolsByCategory } from '@/lib/tool-utils';
+import { getToolsByCategory } from '@/lib/tool-utils';
+import { categories as categoryData } from '@/config/tools';
 
 const categories: Omit<ToolCategory, "description">[] = categoryData;
 

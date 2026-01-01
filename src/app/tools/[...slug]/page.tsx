@@ -1,10 +1,11 @@
+
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
 import { getToolBySlug } from '@/lib/tool-utils';
+import { tools } from '@/config/tools';
 
 export async function generateStaticParams() {
-  const { tools } = await import('@/lib/tool-utils');
   return tools.map((tool) => ({
     slug: tool.slug.split('/'),
   }));

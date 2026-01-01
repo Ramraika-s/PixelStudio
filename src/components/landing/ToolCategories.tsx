@@ -1,5 +1,6 @@
+
 import Link from 'next/link';
-import { categories as categoryData } from '@/lib/tool-utils';
+import { categories as categoryData } from '@/config/tools';
 import type { ToolCategory } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ArrowRight } from 'lucide-react';

@@ -4,16 +4,15 @@ import type { Metadata } from 'next';
 import { ToolCard } from '@/components/tool-card';
 import type { Tool, ToolCategory } from '@/lib/types';
 import { getCategoryBySlug, getToolsByCategory } from '@/lib/tool-utils';
+import { categories } from '@/config/tools';
 
 export async function generateStaticParams() {
-  const { categories } = await import('@/lib/tool-utils');
   return categories.map((category) => ({
     category: category.slug,
   }));
 }
 
-export async function generateMetadata({ params: promiseParams }: { params: Promise<{ category: string }> }): Promise<Metadata> {
-  const params = await promiseParams;
+export async function generateMetadata({ params }: { params: { category: string } }): Promise<Metadata> {
   const category = getCategoryBySlug(params.category);
 
   if (!category) {
@@ -35,8 +34,7 @@ export async function generateMetadata({ params: promiseParams }: { params: Prom
   });
 }
 
-export default async function Page({ params: promiseParams }: { params: Promise<{ category: string }> }) {
-  const params = await promiseParams;
+export default async function Page({ params }: { params: { category: string } }) {
   const category = getCategoryBySlug(params.category);
   const toolsInCategory = getToolsByCategory(params.category);
 

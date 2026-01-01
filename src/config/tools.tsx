@@ -91,5 +91,5 @@ const youtubePresets = [
 // Combine the raw data with the component mapping
 export const tools: Tool[] = toolData.map(tool => ({
   ...tool,
-  ...toolComponentMapping[tool.slug],
+  ...(toolComponentMapping[tool.slug] || {}),
 }));
