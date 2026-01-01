@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { categories } from '@/config/tools';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Github, Linkedin } from 'lucide-react';
 
 export default function Home() {
   return (
@@ -46,6 +46,16 @@ export default function Home() {
       </div>
       <footer className="mt-12 py-8 bg-muted/50">
         <div className="container mx-auto px-4 text-center text-muted-foreground">
+          <div className="flex justify-center items-center gap-6 mb-4">
+              <Link href="https://github.com/Ramraika-s" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
+                  <Github className="h-5 w-5" />
+                  <span className="sr-only">GitHub</span>
+              </Link>
+              <Link href="https://in.linkedin.com/in/shivam-ramraika" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
+                  <Linkedin className="h-5 w-5" />
+                  <span className="sr-only">LinkedIn</span>
+              </Link>
+          </div>
           <div className="flex flex-col sm:flex-row justify-center items-center gap-4 mb-4">
             <Link href="/privacy-policy" className="text-sm hover:text-primary transition-colors">
               Privacy Policy
