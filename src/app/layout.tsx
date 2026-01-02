@@ -5,6 +5,7 @@ import AppLayout from '@/components/layout/app-layout';
 import { cn } from '@/lib/utils';
 import { Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
+import { Analytics } from '@vercel/analytics/next';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
@@ -31,6 +32,7 @@ export default function RootLayout({
             {children}
           </AppLayout>
           <Toaster />
+          <Analytics />
         </ThemeProvider>
       </body>
     </html>
