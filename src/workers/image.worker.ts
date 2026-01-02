@@ -1,11 +1,9 @@
 /// <reference lib="webworker" />
 
 import { PDFDocument } from 'pdf-lib';
-import * as pdfjsLib from 'pdfjs-dist';
+import { optimize } from 'svgo';
 import { removeBackground, preload } from '@imgly/background-removal';
 
-// @ts-ignore
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
 
 /* ================================
    Abort Handling
@@ -440,17 +438,25 @@ async function handleImageToPdf(files: File[]) {
 ================================ */
 
 async function handlePdfToImage(file: File) {
+  postProgress(5, 'Loading PDF library...');
+  const pdfjsLib = await import('pdfjs-dist/build/pdf.worker.min.mjs');
+  // @ts-ignore
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
+
   const scale = 2;
   const quality = 0.85;
 
+  postProgress(15, 'Reading PDF file...');
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument(buf).promise;
 
   const results: { blob: Blob; name: string }[] = [];
+  const numPages = pdf.numPages;
 
-  for (let i = 0; i < pdf.numPages; i++) {
+  for (let i = 0; i < numPages; i++) {
     assertNotAborted();
-    postProgress(((i + 1) / pdf.numPages) * 90, `Rendering page ${i + 1}`);
+    const progress = 20 + Math.round(((i + 1) / numPages) * 70);
+    postProgress(progress, `Rendering page ${i + 1} of ${numPages}`);
 
     const page = await pdf.getPage(i + 1);
     const viewport = page.getViewport({ scale });
@@ -465,8 +471,10 @@ async function handlePdfToImage(file: File) {
       blob,
       name: `${file.name.replace(/\.pdf$/i, '')}_page_${i + 1}.jpg`,
     });
+    page.cleanup();
   }
 
+  postProgress(95, 'Finalizing results...');
   self.postMessage({ type: 'result-multi', results });
 }
 
@@ -750,9 +758,6 @@ async function handleSvgOptimization(file: File) {
 
     postProgress(30, 'Dynamically importing optimizer...');
     
-    // @ts-ignore
-    const { optimize } = await import('svgo');
-
     postProgress(60, 'Optimizing SVG...');
     assertNotAborted();
     
@@ -761,7 +766,7 @@ async function handleSvgOptimization(file: File) {
         plugins: [
             { name: 'preset-default' }
         ]
-    }) as any;
+    });
 
     if (result.error) {
         throw new Error(`SVG Optimization Error: ${result.error}`);
