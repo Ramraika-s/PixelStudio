@@ -86,8 +86,8 @@ async function handlePdfToImage(file: File) {
   postProgress(5, 'Loading PDF library...');
   const pdfjsLib = await import('pdfjs-dist');
   
-  // Set the worker source for pdfjs-dist
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+  // Set the worker source for pdfjs-dist to the locally hosted file
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
   const scale = 2;
   const quality = 0.85;
