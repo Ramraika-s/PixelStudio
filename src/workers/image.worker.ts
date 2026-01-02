@@ -748,49 +748,88 @@ function calculatePosition(position: string, imgW: number, imgH: number, wmW: nu
 ================================ */
 
 async function handleSvgOptimization(file: File) {
-    postProgress(10, 'Reading SVG file...');
-    const svgText = await file.text();
-    assertNotAborted();
+  postProgress(10, 'Reading SVG file...');
+  const svgText = await file.text();
+  assertNotAborted();
 
-    const { parse, stringify } = await import('svgson');
+  const { parse, stringify } = await import('svgson');
 
-    postProgress(40, 'Parsing SVG...');
-    const ast = await parse(svgText);
+  const trimNumbers = (value: string, precision = 3) =>
+    value.replace(/-?\d*\.\d+/g, n =>
+      parseFloat(n).toFixed(precision).replace(/\.?0+$/, '')
+    );
 
-    const clean = (node: any): any => {
-        // Remove metadata / comments
-        if (node.name === 'metadata') return null;
+  const DEFAULT_ATTRS: Record<string, string> = {
+    fill: 'none',
+    stroke: 'none',
+    opacity: '1',
+    'stroke-opacity': '1',
+    'fill-opacity': '1'
+  };
 
-        // Strip junk attributes
-        if (node.attributes) {
-            delete node.attributes.id;
-            delete node.attributes['data-name'];
-            delete node.attributes['inkscape:version'];
-            delete node.attributes['sodipodi:docname'];
+  postProgress(40, 'Parsing SVG...');
+  const ast = await parse(svgText);
+
+  const clean = (node: any): any => {
+    if (node.name === 'metadata') return null;
+
+    if (node.attributes) {
+      delete node.attributes.id;
+      delete node.attributes['data-name'];
+      delete node.attributes['inkscape:version'];
+      delete node.attributes['sodipodi:docname'];
+
+      for (const key of Object.keys(node.attributes)) {
+        const val = node.attributes[key];
+
+        if (
+          typeof val === 'string' &&
+          ['d', 'points', 'transform', 'stroke-dasharray'].includes(key)
+        ) {
+          node.attributes[key] = trimNumbers(val);
         }
 
-        if (node.children) {
-            node.children = node.children.map(clean).filter(Boolean);
+        if (DEFAULT_ATTRS[key] === val) {
+          delete node.attributes[key];
         }
+      }
 
-        return node;
-    };
+      if (node.attributes.style) {
+        node.attributes.style = node.attributes.style
+          .replace(/\s+/g, ' ')
+          .replace(/;\s*/g, ';')
+          .replace(/:\s*/g, ':')
+          .replace(/;$/, '');
+      }
+    }
 
-    const optimizedAst = clean(ast);
+    if (node.children) {
+      node.children = node.children.map(clean).filter(Boolean);
+    }
 
-    postProgress(80, 'Serializing SVG...');
-    const optimizedSvg = stringify(optimizedAst);
+    if (node.name === 'g' && node.children?.length === 1 && !node.attributes) {
+      return node.children[0];
+    }
 
-    const blob = new Blob([optimizedSvg], { type: 'image/svg+xml' });
+    return node;
+  };
 
-    self.postMessage({
-        type: 'result',
-        fileName: file.name.replace(/\.svg$/i, '_optimized.svg'),
-        resultUrl: URL.createObjectURL(blob),
-        originalSize: file.size,
-        optimizedSize: blob.size,
-    });
+  const optimizedAst = clean(ast);
+
+  postProgress(80, 'Serializing SVG...');
+  const optimizedSvg = stringify(optimizedAst);
+
+  const blob = new Blob([optimizedSvg], { type: 'image/svg+xml' });
+
+  self.postMessage({
+    type: 'result',
+    fileName: file.name.replace(/\.svg$/i, '_optimized.svg'),
+    resultUrl: URL.createObjectURL(blob),
+    originalSize: file.size,
+    optimizedSize: blob.size
+  });
 }
+
 
 /* ================================
    Fun & Social Tools
