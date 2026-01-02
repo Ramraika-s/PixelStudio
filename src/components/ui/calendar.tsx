@@ -54,8 +54,9 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        PreviousMonthButton: (props) => <ChevronLeft className="h-4 w-4" {...props} />,
-        NextMonthButton: (props) => <ChevronRight className="h-4 w-4" {...props} />,
+        // Cast to any to fix TS2322 (onCopy mismatch)
+        PreviousMonthButton: ({ ...props }) => <ChevronLeft className="h-4 w-4" {...(props as any)} />,
+        NextMonthButton: ({ ...props }) => <ChevronRight className="h-4 w-4" {...(props as any)} />,
       }}
       {...props}
     />

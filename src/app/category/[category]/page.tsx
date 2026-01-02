@@ -1,4 +1,3 @@
-
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ToolCard } from '@/components/tool-card';
@@ -12,8 +11,13 @@ export async function generateStaticParams() {
   }));
 }
 
-export async function generateMetadata({ params }: { params: { category: string } }): Promise<Metadata> {
-  const category = getCategoryBySlug(params.category);
+export async function generateMetadata({ 
+  params 
+}: { 
+  params: Promise<{ category: string }> 
+}): Promise<Metadata> {
+  const { category: categorySlug } = await params;
+  const category = getCategoryBySlug(categorySlug);
 
   if (!category) {
     return Promise.resolve({});
@@ -34,9 +38,14 @@ export async function generateMetadata({ params }: { params: { category: string 
   });
 }
 
-export default async function Page({ params }: { params: { category: string } }) {
-  const category = getCategoryBySlug(params.category);
-  const toolsInCategory = getToolsByCategory(params.category);
+export default async function Page({ 
+  params 
+}: { 
+  params: Promise<{ category: string }> 
+}) {
+  const { category: categorySlug } = await params;
+  const category = getCategoryBySlug(categorySlug);
+  const toolsInCategory = getToolsByCategory(categorySlug);
 
   if (!category) {
     notFound();
