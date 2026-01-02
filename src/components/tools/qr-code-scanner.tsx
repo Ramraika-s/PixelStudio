@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -13,84 +13,148 @@ export default function QrCodeScanner() {
     const [error, setError] = useState<string | null>(null);
     const [isScanning, setIsScanning] = useState(false);
     const [isCopied, setIsCopied] = useState(false);
+    const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
+    const scannerRef = useRef<any>(null); // For qr-scanner library instance
+    const animationFrameId = useRef<number>();
+
     const { toast } = useToast();
 
-    let scanner: any = null;
+    const stopScanning = useCallback(() => {
+        if (animationFrameId.current) {
+            cancelAnimationFrame(animationFrameId.current);
+        }
+        if (scannerRef.current) {
+            scannerRef.current.stop();
+            scannerRef.current.destroy();
+            scannerRef.current = null;
+        }
+        if (videoRef.current && videoRef.current.srcObject) {
+            const stream = videoRef.current.srcObject as MediaStream;
+            stream.getTracks().forEach(track => track.stop());
+            videoRef.current.srcObject = null;
+        }
+        setIsScanning(false);
+    }, []);
 
-    useEffect(() => {
-        // Dynamically import the scanner library
-        import('qr-scanner').then((module) => {
-            const QrScanner = module.default;
-            if (videoRef.current) {
-                scanner = new QrScanner(
-                    videoRef.current,
-                    (scanResult: any) => handleScanSuccess(scanResult.data),
-                    {
-                        onDecodeError: (err: any) => {
-                            // Don't show frequent errors
-                        },
-                        highlightScanRegion: true,
-                        highlightCodeOutline: true,
-                    }
-                );
-            }
-        });
-
-        return () => {
-            scanner?.stop();
-        };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isScanning]);
-    
-    const handleScanSuccess = (decodedText: string) => {
+    const handleScanSuccess = useCallback((decodedText: string) => {
         setResult(decodedText);
         stopScanning();
         toast({ title: 'QR Code Scanned!', description: 'Content has been extracted.' });
-    };
+    }, [stopScanning, toast]);
 
-    const startScanning = async () => {
-        handleReset();
-        setIsScanning(true);
+
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => stopScanning();
+    }, [stopScanning]);
+
+    const startNativeScanner = async () => {
+        if (!videoRef.current) return;
+        
         try {
-            await scanner?.start();
-        } catch (err: any) {
-            setError('Could not start camera. Please grant camera permissions.');
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            setHasCameraPermission(true);
+            videoRef.current.srcObject = stream;
+            await videoRef.current.play();
+            setIsScanning(true);
+            
+            const barcodeDetector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
+            
+            const detect = async () => {
+                if (videoRef.current && videoRef.current.readyState === 4) { // HAVE_ENOUGH_DATA
+                    const barcodes = await barcodeDetector.detect(videoRef.current);
+                    if (barcodes.length > 0) {
+                        handleScanSuccess(barcodes[0].rawValue);
+                        return; // Stop the loop
+                    }
+                }
+                animationFrameId.current = requestAnimationFrame(detect);
+            };
+            detect();
+
+        } catch (err) {
+            console.error('Native Scanner Error:', err);
+            setError('Could not start camera. Please grant camera permissions in your browser settings.');
+            setHasCameraPermission(false);
             setIsScanning(false);
         }
     };
     
-    const stopScanning = () => {
-        scanner?.stop();
-        setIsScanning(false);
+    const startFallbackScanner = async () => {
+        if (!videoRef.current) return;
+        setIsScanning(true);
+        setHasCameraPermission(true); // Assume permission prompt will be handled by library
+        
+        try {
+            const QrScanner = (await import('qr-scanner')).default;
+            scannerRef.current = new QrScanner(
+                videoRef.current,
+                (scanResult: any) => handleScanSuccess(scanResult.data),
+                {
+                    onDecodeError: (err: any) => {},
+                    highlightScanRegion: true,
+                    highlightCodeOutline: true,
+                }
+            );
+            await scannerRef.current.start();
+        } catch (err) {
+             console.error('Fallback Scanner Error:', err);
+             setError('Could not start camera. Please grant camera permissions.');
+             setHasCameraPermission(false);
+             setIsScanning(false);
+        }
     };
+    
+    const startScanning = () => {
+        handleReset();
+        if ('BarcodeDetector' in window) {
+            startNativeScanner();
+        } else {
+            toast({ title: "Using Fallback Scanner", description: "For faster performance, please use a modern browser." });
+            startFallbackScanner();
+        }
+    }
 
     const handleFileScan = async (files: File[]) => {
-         import('qr-scanner').then(async (module) => {
-            const QrScanner = module.default;
-            if (files.length > 0) {
-                try {
-                    const decodedText = await QrScanner.scanImage(files[0]);
-                    handleScanSuccess(decodedText);
-                } catch (err: any) {
-                    setError(err.message || 'Could not scan QR code from file.');
+        if (files.length === 0) return;
+        const file = files[0];
+        handleReset();
+
+        try {
+            if ('BarcodeDetector' in window) {
+                const barcodeDetector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
+                const imageBitmap = await createImageBitmap(file);
+                const barcodes = await barcodeDetector.detect(imageBitmap);
+                if (barcodes.length > 0) {
+                    handleScanSuccess(barcodes[0].rawValue);
+                } else {
+                    throw new Error('No QR code found in the image.');
                 }
+            } else {
+                const QrScanner = (await import('qr-scanner')).default;
+                const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
+                handleScanSuccess(result.data);
             }
-         });
+        } catch (err: any) {
+            setError(err.message || 'Could not scan QR code from file.');
+        }
     };
 
     const handleCopy = () => {
         if (!result) return;
         navigator.clipboard.writeText(result);
         setIsCopied(true);
+        toast({ title: 'Copied!' });
         setTimeout(() => setIsCopied(false), 2000);
     };
     
     const handleReset = () => {
+        stopScanning();
         setResult(null);
         setError(null);
-        setIsScanning(false);
-        stopScanning();
+        setIsCopied(false);
+        setHasCameraPermission(null);
     };
 
     const isUrl = (text: string) => {
@@ -121,7 +185,19 @@ export default function QrCodeScanner() {
                 
                 {isScanning && (
                     <div className="flex flex-col items-center gap-4">
-                        <video ref={videoRef} className="w-full max-w-md rounded-lg border" />
+                        <div className="relative w-full max-w-md">
+                            <video ref={videoRef} className="w-full rounded-lg border" playsInline autoPlay muted />
+                            <div className="absolute inset-0 bg-black/20 pointer-events-none" style={{
+                                clipPath: 'polygon(0% 0%, 0% 100%, 20% 100%, 20% 20%, 80% 20%, 80% 80%, 20% 80%, 20% 100%, 100% 100%, 100% 0%)'
+                            }}></div>
+                        </div>
+                         {hasCameraPermission === false && (
+                            <Alert variant="destructive">
+                                <TriangleAlert className="h-4 w-4" />
+                                <AlertTitle>Camera Access Denied</AlertTitle>
+                                <AlertDescription>Please grant camera permissions in your browser settings to scan with your camera.</AlertDescription>
+                            </Alert>
+                        )}
                         <Button onClick={stopScanning} variant="outline">Stop Scanning</Button>
                     </div>
                 )}
