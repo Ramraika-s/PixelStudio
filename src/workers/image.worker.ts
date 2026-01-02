@@ -1,7 +1,5 @@
 /// <reference lib="webworker" />
 
-import { PDFDocument } from 'pdf-lib';
-import { optimize } from 'svgo';
 import { removeBackground, preload } from '@imgly/background-removal';
 
 
@@ -406,6 +404,7 @@ async function handleBulkImageResize(payload: any) {
 ================================ */
 
 async function handleImageToPdf(files: File[]) {
+  const { PDFDocument } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
 
   for (let i = 0; i < files.length; i++) {
@@ -694,7 +693,7 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
         wmWidth = metrics.width;
         wmHeight = fontSize * 1.2;
 
-        const pos = calculatePosition(options.position, width, height, wmWidth, wmHeight, margin);
+        const pos = calculatePosition(options.position, width, height, wmW, wmH, margin);
         
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 4;
@@ -757,6 +756,7 @@ async function handleSvgOptimization(file: File) {
     assertNotAborted();
 
     postProgress(30, 'Dynamically importing optimizer...');
+    const { optimize } = await import('svgo/dist/svgo.browser.js');
     
     postProgress(60, 'Optimizing SVG...');
     assertNotAborted();
@@ -768,11 +768,11 @@ async function handleSvgOptimization(file: File) {
         ]
     });
 
-    if (result.error) {
+    if ('error' in result && result.error) {
         throw new Error(`SVG Optimization Error: ${result.error}`);
     }
 
-    const optimizedSvg = result.data;
+    const optimizedSvg = 'data' in result ? result.data : '';
     const blob = new Blob([optimizedSvg], { type: 'image/svg+xml' });
     
     self.postMessage({
