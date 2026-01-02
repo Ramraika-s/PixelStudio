@@ -4,9 +4,13 @@ import type { Tool } from '@/lib/types';
 import { Suspense } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 
-export default function ToolClientPage({ tool }: { tool: Tool }) {
-  const ToolComponent = tool.component;
+// Update props: Accept 'children' and remove 'component' from the tool type
+interface ToolClientPageProps {
+  tool: Omit<Tool, 'component'>;
+  children: React.ReactNode;
+}
 
+export default function ToolClientPage({ tool, children }: ToolClientPageProps) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -33,7 +37,8 @@ export default function ToolClientPage({ tool }: { tool: Tool }) {
           <p className="mt-2 text-lg text-muted-foreground">{tool.description}</p>
         </div>
         <Suspense fallback={<Skeleton className="w-full h-64" />}>
-          <ToolComponent />
+          {/* Render the component passed as a child */}
+          {children}
         </Suspense>
       </div>
     </>

@@ -1,4 +1,3 @@
-
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
@@ -39,5 +38,13 @@ export default async function Page({ params: promiseParams }: { params: Promise<
     notFound();
   }
   
-  return <ToolClientPage tool={tool} />;
+  // 1. Separate the component function from the serializable data
+  const { component: ToolComponent, ...toolData } = tool;
+
+  return (
+    // 2. Pass the data as a prop, but the Component as a child
+    <ToolClientPage tool={toolData}>
+      <ToolComponent />
+    </ToolClientPage>
+  );
 }

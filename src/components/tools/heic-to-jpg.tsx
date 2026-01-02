@@ -8,7 +8,9 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, FileImage, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
-import heic2any from 'heic2any';
+
+// --- REMOVED TOP-LEVEL IMPORT TO FIX BUILD ERROR ---
+// import heic2any from 'heic2any'; 
 
 export default function HeicToJpg() {
   const [file, setFile] = useState<File | null>(null);
@@ -32,8 +34,14 @@ export default function HeicToJpg() {
     setError(null);
 
     try {
+      // --- DYNAMIC IMPORT FIX ---
+      // This ensures the library is only loaded in the browser when the user clicks Convert.
+      // We use .default because it's a default export.
+      const heic2any = (await import('heic2any')).default;
+
       setProgress(30);
       setProgressMessage('Converting HEIC to JPG...');
+      
       const conversionResult = await heic2any({
         blob: file,
         toType: 'image/jpeg',

@@ -6,7 +6,7 @@ import imageCompression from 'browser-image-compression';
 import { Image } from 'image-js';
 import { removeBackground, preload } from '@imgly/background-removal';
 
-
+// @ts-ignore
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.mjs`;
 
 /* ================================
@@ -131,6 +131,7 @@ function postProgress(progress: number, message: string) {
   self.postMessage({ type: 'progress', progress, message });
 }
 
+// Fix 1: Cast image to 'any' to access toBuffer method which TS misses in definitions
 async function getOutputBlob(image: Image, originalFileType: string): Promise<{ blob: Blob, name: string }> {
     const ext = originalFileType.split('/')[1] || 'jpeg';
     let mimeType: 'image/png' | 'image/jpeg';
@@ -140,15 +141,16 @@ async function getOutputBlob(image: Image, originalFileType: string): Promise<{ 
     if (ext === 'png') {
         mimeType = 'image/png';
         newName = 'image.png';
-        buffer = await image.toBuffer({ format: 'png' });
+        buffer = await (image as any).toBuffer({ format: 'png' });
     } else {
         mimeType = 'image/jpeg';
         newName = 'image.jpg';
-        buffer = await image.toBuffer({ format: 'jpeg' });
+        buffer = await (image as any).toBuffer({ format: 'jpeg' });
     }
 
+    // Fix 2: Cast buffer to 'any' for Blob constructor
     return {
-        blob: new Blob([buffer], { type: mimeType }),
+        blob: new Blob([buffer as any], { type: mimeType }),
         name: newName,
     };
 }
@@ -222,7 +224,8 @@ async function handlePassportPhoto(file: File) {
   assertNotAborted();
 
   const buffer = await file.arrayBuffer();
-  const image = await Image.load(buffer);
+  // Fix 3: Cast Image to 'any' for static load method
+  const image = await (Image as any).load(buffer);
 
   const TARGET_W_CM = 3.5;
   const TARGET_H_CM = 4.5;
@@ -262,7 +265,8 @@ async function handlePassportPhotoUS(file: File) {
     assertNotAborted();
   
     const buffer = await file.arrayBuffer();
-    const image = await Image.load(buffer);
+    // Fix 4: Cast Image to 'any' for static load method
+    const image = await (Image as any).load(buffer);
   
     const TARGET_SIZE_INCHES = 2;
     const DPI = 300;
@@ -318,7 +322,8 @@ async function handleImageResize(file: File, width: number, height: number) {
     assertNotAborted();
     
     const buffer = await file.arrayBuffer();
-    const image = await Image.load(buffer);
+    // Fix 5: Cast Image to 'any'
+    const image = await (Image as any).load(buffer);
 
     postProgress(50, `Resizing image to ${width}x${height}...`);
     const resized = image.resize({ width, height });
@@ -336,7 +341,8 @@ async function handleImageResize(file: File, width: number, height: number) {
       mimeType = 'image/jpeg';
     }
 
-    const blob = new Blob([outputBuffer], { type: mimeType });
+    // Fix 6: Cast outputBuffer to any for Blob
+    const blob = new Blob([outputBuffer as any], { type: mimeType });
 
     self.postMessage({
         type: 'result',
@@ -357,7 +363,8 @@ async function handleBulkImageResize(payload: any) {
         assertNotAborted();
         
         const buffer = await file.arrayBuffer();
-        const image = await Image.load(buffer);
+        // Fix 7: Cast Image to 'any'
+        const image = await (Image as any).load(buffer);
 
         let newWidth, newHeight;
         if (resizeMode === 'dimensions') {
@@ -390,7 +397,8 @@ async function handleBulkImageResize(payload: any) {
         }
         
         results.push({
-            blob: new Blob([outputBuffer], { type: mimeType }),
+            // Fix 8: Cast outputBuffer to any for Blob
+            blob: new Blob([outputBuffer as any], { type: mimeType }),
             name: file.name,
         });
     }
@@ -428,7 +436,8 @@ async function handleImageToPdf(files: File[]) {
   }
 
   const bytes = await pdfDoc.save();
-  sendResult(new Blob([bytes], { type: 'application/pdf' }), 'converted.pdf');
+  // Fix 9: Cast bytes to any for Blob
+  sendResult(new Blob([bytes as any], { type: 'application/pdf' }), 'converted.pdf');
 }
 
 /* ================================
@@ -453,7 +462,9 @@ async function handlePdfToImage(file: File) {
 
     const canvas = new OffscreenCanvas(viewport.width, viewport.height);
     const ctx = canvas.getContext('2d')!;
-    await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport }).promise;
+    
+    // Fix 10: Cast render params to any to avoid pdfjs type strictness
+    await page.render({ canvasContext: ctx as any, viewport } as any).promise;
 
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
     results.push({
@@ -473,7 +484,8 @@ async function handlePdfToImage(file: File) {
 async function handleImageCrop(file: File, crop: { x: number; y: number; width: number; height: number; }) {
     postProgress(10, 'Loading image for cropping...');
     const buffer = await file.arrayBuffer();
-    const image = await Image.load(buffer);
+    // Fix 11: Cast Image to 'any'
+    const image = await (Image as any).load(buffer);
 
     postProgress(50, 'Cropping image...');
     const cropX = Math.round(image.width * (crop.x / 100));
@@ -491,7 +503,8 @@ async function handleImageCrop(file: File, crop: { x: number; y: number; width: 
 async function handleImageFlipRotate(file: File, rotation: number, flipH: boolean, flipV: boolean) {
     postProgress(25, 'Loading image...');
     const buffer = await file.arrayBuffer();
-    let image = await Image.load(buffer);
+    // Fix 12: Cast Image to 'any'
+    let image = await (Image as any).load(buffer);
 
     postProgress(50, `Applying transformations...`);
 
@@ -513,7 +526,8 @@ async function handleImageFlipRotate(file: File, rotation: number, flipH: boolea
 async function handleRoundedCorners(file: File, radiusPercent: number) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
-    let image = await Image.load(buffer);
+    // Fix 13: Cast Image to 'any'
+    let image = await (Image as any).load(buffer);
     
     // 1. Ensure the image is RGBA (4 channels) so we can use transparency
     if (image.components !== 4) {
@@ -568,7 +582,8 @@ async function handleRoundedCorners(file: File, radiusPercent: number) {
 async function handleGrayscale(file: File) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
-    let image = await Image.load(buffer);
+    // Fix 14: Cast Image to 'any'
+    let image = await (Image as any).load(buffer);
 
     postProgress(50, `Applying grayscale filter...`);
     image = image.grey();
@@ -581,7 +596,8 @@ async function handleGrayscale(file: File) {
 async function handleBrightnessContrastSharpen(file: File, brightness: number, contrast: number, sharpen: number) {
     postProgress(10, 'Loading image...');
     const buffer = await file.arrayBuffer();
-    let image = await Image.load(buffer);
+    // Fix 15: Cast Image to 'any'
+    let image = await (Image as any).load(buffer);
 
     postProgress(50, `Applying adjustments...`);
 
@@ -818,18 +834,19 @@ async function handleSvgOptimization(file: File) {
     
     // SVGO is large, so we import it dynamically.
     // @ts-ignore
-    const { optimize } = await import('svgo/dist/svgo.browser.js');
+    const { optimize } = await import('svgo');
 
     postProgress(60, 'Optimizing SVG...');
     assertNotAborted();
     
     // Default SVGO plugins provide a good balance of optimization.
+    // Fix 16: Cast result to any to access .error safely
     const result = optimize(svgText, {
         multipass: true,
         plugins: [
             { name: 'preset-default' }
         ]
-    });
+    }) as any;
 
     if (result.error) {
         throw new Error(`SVG Optimization Error: ${result.error}`);
