@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { removeBackground, preload } from '@imgly/background-removal';
+import { parse, stringify } from 'svgson';
 
 
 /* ================================
@@ -755,29 +756,38 @@ async function handleSvgOptimization(file: File) {
     const svgText = await file.text();
     assertNotAborted();
 
-    postProgress(30, 'Dynamically importing optimizer...');
-    const { optimize } = await import('svgo/dist/svgo.browser.js');
-    
-    postProgress(60, 'Optimizing SVG...');
-    assertNotAborted();
-    
-    const result = optimize(svgText, {
-        multipass: true,
-        plugins: [
-            { name: 'preset-default' }
-        ]
-    });
+    postProgress(40, 'Parsing SVG...');
+    const ast = await parse(svgText);
 
-    if ('error' in result && result.error) {
-        throw new Error(`SVG Optimization Error: ${result.error}`);
-    }
+    const clean = (node: any): any => {
+        // Remove metadata / comments
+        if (node.name === 'metadata') return null;
 
-    const optimizedSvg = 'data' in result ? result.data : '';
+        // Strip junk attributes
+        if (node.attributes) {
+            delete node.attributes.id;
+            delete node.attributes['data-name'];
+            delete node.attributes['inkscape:version'];
+            delete node.attributes['sodipodi:docname'];
+        }
+
+        if (node.children) {
+            node.children = node.children.map(clean).filter(Boolean);
+        }
+
+        return node;
+    };
+
+    const optimizedAst = clean(ast);
+
+    postProgress(80, 'Serializing SVG...');
+    const optimizedSvg = stringify(optimizedAst);
+
     const blob = new Blob([optimizedSvg], { type: 'image/svg+xml' });
-    
+
     self.postMessage({
         type: 'result',
-        fileName: file.name.replace('.svg', '_optimized.svg'),
+        fileName: file.name.replace(/\.svg$/i, '_optimized.svg'),
         resultUrl: URL.createObjectURL(blob),
         originalSize: file.size,
         optimizedSize: blob.size,

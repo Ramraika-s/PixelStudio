@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack -p 9002",
-    "build": "NODE_ENV=production next build --webpack",
+    "dev": "next dev -p 9002",
+    "build": "NODE_ENV=production next build",
     "postbuild": "next-sitemap",
     "start": "next start",
     "lint": "next lint",
@@ -57,7 +57,7 @@
     "react-dropzone": "^14.3.8",
     "react-hook-form": "^7.69.0",
     "recharts": "^3.6.0",
-    "svgo": "^4.0.0",
+    "svgson": "^5.2.1",
     "tailwind-merge": "^3.4.0",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^4.3.4"
