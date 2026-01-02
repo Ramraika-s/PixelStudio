@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ['image-js', 'bresenham-zingl'],
   
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   
   images: {
