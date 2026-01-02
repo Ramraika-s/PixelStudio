@@ -1,9 +1,5 @@
 /// <reference lib="webworker" />
 
-import { removeBackground, preload } from '@imgly/background-removal';
-import { parse, stringify } from 'svgson';
-
-
 /* ================================
    Abort Handling
 ================================ */
@@ -756,6 +752,8 @@ async function handleSvgOptimization(file: File) {
     const svgText = await file.text();
     assertNotAborted();
 
+    const { parse, stringify } = await import('svgson');
+
     postProgress(40, 'Parsing SVG...');
     const ast = await parse(svgText);
 
@@ -908,6 +906,7 @@ async function handlePreload() {
     if (isModelPreloaded) return; 
 
     try {
+        const { preload } = await import('@imgly/background-removal');
         await preload();
         isModelPreloaded = true;
         console.log("AI Model preloaded and ready.");
@@ -921,6 +920,7 @@ async function handleBackgroundRemoval(file: File) {
     assertNotAborted();
 
     try {
+        const { removeBackground } = await import('@imgly/background-removal');
         const config: any = {
             progress: (key: string, current: number, total: number) => {
                 const fraction = total ? (current / total) : 0;
