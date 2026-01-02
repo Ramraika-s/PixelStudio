@@ -36,7 +36,7 @@ export default function SvgOptimizer() {
   const [filePreview, setFilePreview] = useState<string | null>(null);
 
   useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
+    workerRef.current = new Worker(new URL('@/workers/svg.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const { type, progress, message, resultUrl, fileName, originalSize, optimizedSize, error } = event.data;
       if (type === 'progress' && progress !== undefined && message) {
