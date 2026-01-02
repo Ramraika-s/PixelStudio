@@ -1,7 +1,6 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['image-js', 'bresenham-zingl'],
   
   typescript: {
     ignoreBuildErrors: false,
@@ -48,9 +47,7 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  // --- ADD THIS BLOCK TO FIX BUILD ERRORS ---
   webpack: (config, { isServer }) => {
-    // 1. Fix for SVGO trying to import 'fs' in the browser
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,
@@ -59,12 +56,6 @@ const nextConfig: NextConfig = {
         os: false,
       };
     }
-
-    // 2. Fix for bresenham-zingl (used by image-js) ESM/UMD mismatch
-    config.module.rules.push({
-      test: /node_modules\/bresenham-zingl/,
-      type: "javascript/auto",
-    });
 
     return config;
   },

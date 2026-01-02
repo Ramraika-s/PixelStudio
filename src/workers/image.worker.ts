@@ -2,8 +2,6 @@
 
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
-import imageCompression from 'browser-image-compression';
-import { Image } from 'image-js';
 import { removeBackground, preload } from '@imgly/background-removal';
 
 // @ts-ignore
@@ -48,7 +46,7 @@ self.onmessage = async (event) => {
         break;
 
       case 'image-compressor':
-        await handleImageCompression(payload.file, payload.options);
+        await handleImageCompression(payload);
         break;
       
       case 'image-resizer':
@@ -131,28 +129,10 @@ function postProgress(progress: number, message: string) {
   self.postMessage({ type: 'progress', progress, message });
 }
 
-// Fix 1: Cast image to 'any' to access toBuffer method which TS misses in definitions
-async function getOutputBlob(image: Image, originalFileType: string): Promise<{ blob: Blob, name: string }> {
-    const ext = originalFileType.split('/')[1] || 'jpeg';
-    let mimeType: 'image/png' | 'image/jpeg';
-    let newName: string;
-    let buffer: Uint8Array;
-
-    if (ext === 'png') {
-        mimeType = 'image/png';
-        newName = 'image.png';
-        buffer = await (image as any).toBuffer({ format: 'png' });
-    } else {
-        mimeType = 'image/jpeg';
-        newName = 'image.jpg';
-        buffer = await (image as any).toBuffer({ format: 'jpeg' });
-    }
-
-    // Fix 2: Cast buffer to 'any' for Blob constructor
-    return {
-        blob: new Blob([buffer as any], { type: mimeType }),
-        name: newName,
-    };
+async function getOutputBlob(canvas: OffscreenCanvas, fileType: string): Promise<Blob> {
+    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    let mimeType = supportedTypes.includes(fileType) ? fileType : 'image/jpeg';
+    return await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
 }
 
 
@@ -201,19 +181,51 @@ async function handleIcoConversion(file: File, dimension: number = 32) {
     postProgress(10, 'Preparing for ICO conversion...');
     assertNotAborted();
     
-    const options = {
-        maxSizeMB: 1,
-        maxWidthOrHeight: dimension,
-        useWebWorker: false, // Already in a worker
-        alwaysKeepResolution: true,
-        fileType: 'image/x-icon',
-    };
-
-    postProgress(50, `Converting to ${dimension}x${dimension} ICO...`);
-    const icoBlob = await imageCompression(file, options);
+    const bitmap = await createImageBitmap(file);
+    const canvas = new OffscreenCanvas(dimension, dimension);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0, dimension, dimension);
     
-    sendResult(icoBlob, file.name.replace(/\.[^.]+$/, '.ico'));
+    postProgress(50, `Converting to ${dimension}x${dimension} ICO...`);
+    const blob = await canvas.convertToBlob({ type: 'image/x-icon' });
+    
+    sendResult(blob, file.name.replace(/\.[^.]+$/, '.ico'));
 }
+
+async function binarySearchCompression(canvas: OffscreenCanvas, targetSizeKB: number, initialQuality = 0.9, mimeType = 'image/jpeg') {
+  let low = 0;
+  let high = 1;
+  let quality = initialQuality;
+  let bestBlob: Blob | null = null;
+  
+  // Try to get a blob at the initial quality first
+  bestBlob = await canvas.convertToBlob({ type: mimeType, quality });
+  if (bestBlob.size / 1024 <= targetSizeKB) {
+      // If we are already under the target, no need to search
+      return bestBlob;
+  }
+
+  for (let i = 0; i < 10; i++) { // Limit iterations to prevent infinite loops
+    assertNotAborted();
+    quality = (low + high) / 2;
+    const blob = await canvas.convertToBlob({ type: mimeType, quality });
+
+    if (blob.size / 1024 <= targetSizeKB) {
+      bestBlob = blob;
+      low = quality; // Try for better quality
+    } else {
+      high = quality; // Need more compression
+    }
+  }
+
+  if (!bestBlob) {
+    // If no blob was ever under the target size, return the most compressed one we found
+    return canvas.convertToBlob({ type: mimeType, quality: low });
+  }
+
+  return bestBlob;
+}
+
 
 /* ================================
    Passport Photo Maker (India)
@@ -223,35 +235,33 @@ async function handlePassportPhoto(file: File) {
   postProgress(10, 'Preparing photo...');
   assertNotAborted();
 
-  const buffer = await file.arrayBuffer();
-  // Fix 3: Cast Image to 'any' for static load method
-  const image = await (Image as any).load(buffer);
+  const bitmap = await createImageBitmap(file);
 
   const TARGET_W_CM = 3.5;
   const TARGET_H_CM = 4.5;
   const DPI = 300;
   const TARGET_W_PX = Math.round(TARGET_W_CM / 2.54 * DPI);
   const TARGET_H_PX = Math.round(TARGET_H_CM / 2.54 * DPI);
+  const TARGET_ASPECT = TARGET_W_PX / TARGET_H_PX;
 
-  postProgress(30, 'Cropping and resizing...');
-  const cropped = image.crop({
-    width: image.width,
-    height: Math.round(image.width * (TARGET_H_PX / TARGET_W_PX))
-  }).resize({
-    width: TARGET_W_PX,
-    height: TARGET_H_PX
-  });
+  let sx=0, sy=0, sWidth=bitmap.width, sHeight=bitmap.height;
+  const currentAspect = bitmap.width / bitmap.height;
+
+  if (currentAspect > TARGET_ASPECT) { // Image is wider than target
+      sWidth = bitmap.height * TARGET_ASPECT;
+      sx = (bitmap.width - sWidth) / 2;
+  } else { // Image is taller than target
+      sHeight = bitmap.width / TARGET_ASPECT;
+      sy = (bitmap.height - sHeight) / 2;
+  }
+
+  const canvas = new OffscreenCanvas(TARGET_W_PX, TARGET_H_PX);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, TARGET_W_PX, TARGET_H_PX);
 
 
   postProgress(60, 'Compressing...');
-  const jpegBuffer = await cropped.toBuffer({ format: 'jpeg' });
-  
-  const options = {
-    maxSizeMB: 0.019, // 20KB
-    useWebWorker: false,
-  };
-
-  const compressedBlob = await imageCompression(new File([jpegBuffer], file.name, {type: 'image/jpeg'}), options);
+  const compressedBlob = await binarySearchCompression(canvas, 20); // 20KB target
 
   sendResult(compressedBlob, file.name.replace(/\..+$/, '_passport.jpg'));
 }
@@ -264,46 +274,56 @@ async function handlePassportPhotoUS(file: File) {
     postProgress(10, 'Preparing US photo...');
     assertNotAborted();
   
-    const buffer = await file.arrayBuffer();
-    // Fix 4: Cast Image to 'any' for static load method
-    const image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
   
     const TARGET_SIZE_INCHES = 2;
     const DPI = 300;
     const TARGET_PX = TARGET_SIZE_INCHES * DPI; // 600px
   
     postProgress(30, 'Cropping to square...');
-    const cropped = image.crop({
-      width: Math.min(image.width, image.height),
-      height: Math.min(image.width, image.height)
-    }).resize({
-      width: TARGET_PX,
-      height: TARGET_PX
-    });
+    
+    let sx=0, sy=0, sWidth=bitmap.width, sHeight=bitmap.height;
+    if (bitmap.width > bitmap.height) { // landscape
+        sWidth = bitmap.height;
+        sx = (bitmap.width - sWidth) / 2;
+    } else { // portrait
+        sHeight = bitmap.width;
+        sy = (bitmap.height - sHeight) / 2;
+    }
+  
+    const canvas = new OffscreenCanvas(TARGET_PX, TARGET_PX);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, TARGET_PX, TARGET_PX);
   
     postProgress(70, 'Converting to JPEG...');
-    const jpegBuffer = await cropped.toBuffer({ format: 'jpeg' });
+    const jpegBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
   
-    sendResult(new Blob([jpegBuffer], { type: 'image/jpeg' }), file.name.replace(/\..+$/, '_passport_us.jpg'));
+    sendResult(jpegBlob, file.name.replace(/\..+$/, '_passport_us.jpg'));
 }
 
 /* ================================
    Image Compressor
 ================================ */
-async function handleImageCompression(file: File, opts: { mode: 'quality' | 'size', quality: number, targetSize: number }) {
+async function handleImageCompression(payload: { file: File, mode: 'quality' | 'size', quality: number, targetSizeKB: number }) {
+    const { file, mode, quality, targetSizeKB } = payload;
+    
     postProgress(10, 'Preparing for compression...');
     assertNotAborted();
-
-    const options = {
-      maxSizeMB: opts.mode === 'size' ? opts.targetSize : 2, // Use target size if specified
-      initialQuality: opts.mode === 'quality' ? opts.quality : undefined, // Use quality if specified
-      useWebWorker: false,
-      onProgress: (p: number) => {
-        postProgress(10 + (p * 0.8), 'Compressing image...');
-      }
-    };
     
-    const compressedBlob = await imageCompression(file, options);
+    const bitmap = await createImageBitmap(file);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+
+    let compressedBlob: Blob;
+
+    if (mode === 'size') {
+        postProgress(30, 'Compressing to target size...');
+        compressedBlob = await binarySearchCompression(canvas, targetSizeKB, 0.9, file.type);
+    } else {
+        postProgress(30, 'Compressing with quality setting...');
+        compressedBlob = await canvas.convertToBlob({ type: file.type, quality: quality });
+    }
     
     self.postMessage({
         type: 'result',
@@ -321,28 +341,15 @@ async function handleImageResize(file: File, width: number, height: number) {
     postProgress(10, 'Preparing for resize...');
     assertNotAborted();
     
-    const buffer = await file.arrayBuffer();
-    // Fix 5: Cast Image to 'any'
-    const image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
 
     postProgress(50, `Resizing image to ${width}x${height}...`);
-    const resized = image.resize({ width, height });
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0, width, height);
 
     postProgress(80, `Encoding image...`);
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    let outputBuffer: Uint8Array;
-    let mimeType: string;
-
-    if (ext === 'png') {
-      outputBuffer = await resized.toBuffer({ format: 'png' });
-      mimeType = 'image/png';
-    } else {
-      outputBuffer = await resized.toBuffer({ format: 'jpeg' });
-      mimeType = 'image/jpeg';
-    }
-
-    // Fix 6: Cast outputBuffer to any for Blob
-    const blob = new Blob([outputBuffer as any], { type: mimeType });
+    const blob = await getOutputBlob(canvas, file.type);
 
     self.postMessage({
         type: 'result',
@@ -362,43 +369,32 @@ async function handleBulkImageResize(payload: any) {
         postProgress(((i + 1) / files.length) * 100, `Resizing ${i + 1}/${files.length}: ${file.name}`);
         assertNotAborted();
         
-        const buffer = await file.arrayBuffer();
-        // Fix 7: Cast Image to 'any'
-        const image = await (Image as any).load(buffer);
+        const bitmap = await createImageBitmap(file);
 
         let newWidth, newHeight;
         if (resizeMode === 'dimensions') {
             if (keepAspectRatio) {
-                const resized = image.resize({width});
-                newWidth = resized.width;
-                newHeight = resized.height;
+                const ratio = bitmap.height / bitmap.width;
+                newWidth = width;
+                newHeight = Math.round(width * ratio);
             } else {
                 newWidth = width;
                 newHeight = height;
             }
         } else { // percentage
             const factor = percentage / 100;
-            newWidth = Math.round(image.width * factor);
-            newHeight = Math.round(image.height * factor);
+            newWidth = Math.round(bitmap.width * factor);
+            newHeight = Math.round(bitmap.height * factor);
         }
 
-        const resized = image.resize({ width: newWidth, height: newHeight });
+        const canvas = new OffscreenCanvas(newWidth, newHeight);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0, newWidth, newHeight);
         
-        const ext = file.name.split('.').pop()?.toLowerCase();
-        let outputBuffer: Uint8Array;
-        let mimeType: string;
-
-        if (ext === 'png') {
-            outputBuffer = await resized.toBuffer({ format: 'png' });
-            mimeType = 'image/png';
-        } else {
-            outputBuffer = await resized.toBuffer({ format: 'jpeg' });
-            mimeType = 'image/jpeg';
-        }
+        const blob = await getOutputBlob(canvas, file.type);
         
         results.push({
-            // Fix 8: Cast outputBuffer to any for Blob
-            blob: new Blob([outputBuffer as any], { type: mimeType }),
+            blob: blob,
             name: file.name,
         });
     }
@@ -436,8 +432,7 @@ async function handleImageToPdf(files: File[]) {
   }
 
   const bytes = await pdfDoc.save();
-  // Fix 9: Cast bytes to any for Blob
-  sendResult(new Blob([bytes as any], { type: 'application/pdf' }), 'converted.pdf');
+  sendResult(new Blob([bytes], { type: 'application/pdf' }), 'converted.pdf');
 }
 
 /* ================================
@@ -463,7 +458,6 @@ async function handlePdfToImage(file: File) {
     const canvas = new OffscreenCanvas(viewport.width, viewport.height);
     const ctx = canvas.getContext('2d')!;
     
-    // Fix 10: Cast render params to any to avoid pdfjs type strictness
     await page.render({ canvasContext: ctx as any, viewport } as any).promise;
 
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
@@ -483,160 +477,107 @@ async function handlePdfToImage(file: File) {
 
 async function handleImageCrop(file: File, crop: { x: number; y: number; width: number; height: number; }) {
     postProgress(10, 'Loading image for cropping...');
-    const buffer = await file.arrayBuffer();
-    // Fix 11: Cast Image to 'any'
-    const image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
 
     postProgress(50, 'Cropping image...');
-    const cropX = Math.round(image.width * (crop.x / 100));
-    const cropY = Math.round(image.height * (crop.y / 100));
-    const cropWidth = Math.round(image.width * (crop.width / 100));
-    const cropHeight = Math.round(image.height * (crop.height / 100));
+    const cropX = Math.round(bitmap.width * (crop.x / 100));
+    const cropY = Math.round(bitmap.height * (crop.y / 100));
+    const cropWidth = Math.round(bitmap.width * (crop.width / 100));
+    const cropHeight = Math.round(bitmap.height * (crop.height / 100));
 
-    const cropped = image.crop({ x: cropX, y: cropY, width: cropWidth, height: cropHeight });
+    const canvas = new OffscreenCanvas(cropWidth, cropHeight);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
     
     postProgress(90, 'Encoding cropped image...');
-    const { blob, name } = await getOutputBlob(cropped, file.type);
+    const blob = await getOutputBlob(canvas, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_cropped$1'));
 }
 
 async function handleImageFlipRotate(file: File, rotation: number, flipH: boolean, flipV: boolean) {
     postProgress(25, 'Loading image...');
-    const buffer = await file.arrayBuffer();
-    // Fix 12: Cast Image to 'any'
-    let image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
 
     postProgress(50, `Applying transformations...`);
 
-    if (flipH) {
-        image = image.flipX();
-    }
-    if (flipV) {
-        image = image.flipY();
-    }
-    if (rotation !== 0) {
-        image = image.rotate(rotation);
-    }
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
+    
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    if(rotation !== 0) ctx.rotate(rotation * Math.PI / 180);
+    if(flipH) ctx.scale(-1, 1);
+    if(flipV) ctx.scale(1, -1);
+    ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
     
     postProgress(90, 'Encoding modified image...');
-    const { blob } = await getOutputBlob(image, file.type);
+    const blob = await getOutputBlob(canvas, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_edited$1'));
 }
 
 async function handleRoundedCorners(file: File, radiusPercent: number) {
     postProgress(10, 'Loading image...');
-    const buffer = await file.arrayBuffer();
-    // Fix 13: Cast Image to 'any'
-    let image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = bitmap;
     
-    // 1. Ensure the image is RGBA (4 channels) so we can use transparency
-    if (image.components !== 4) {
-        image = image.rgba8();
-    }
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
 
     postProgress(50, `Applying rounded corners...`);
-    const width = image.width;
-    const height = image.height;
-    
-    // Calculate radius in pixels based on the smallest dimension
     const radius = Math.min(width, height) * (radiusPercent / 100);
-    const radiusSq = radius * radius;
 
-    // 2. Iterate over pixels to "cut" the corners
-    for (let x = 0; x < width; x++) {
-        for (let y = 0; y < height; y++) {
-            let isTransparent = false;
-
-            // Top-Left Corner
-            if (x < radius && y < radius) {
-                if ((x - radius) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
-            }
-            // Top-Right Corner
-            else if (x >= width - radius && y < radius) {
-                if ((x - (width - radius)) ** 2 + (y - radius) ** 2 > radiusSq) isTransparent = true;
-            }
-            // Bottom-Left Corner
-            else if (x < radius && y >= height - radius) {
-                if ((x - radius) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
-            }
-            // Bottom-Right Corner
-            else if (x >= width - radius && y >= height - radius) {
-                if ((x - (width - radius)) ** 2 + (y - (height - radius)) ** 2 > radiusSq) isTransparent = true;
-            }
-
-            // 3. Set Alpha channel (index 3) to 0 if the pixel is outside the radius
-            if (isTransparent) {
-                image.setValueXY(x, y, 3, 0);
-            }
-        }
-    }
+    ctx.beginPath();
+    ctx.moveTo(radius, 0);
+    ctx.lineTo(width - radius, 0);
+    ctx.quadraticCurveTo(width, 0, width, radius);
+    ctx.lineTo(width, height - radius);
+    ctx.quadraticCurveTo(width, height, width - radius, height);
+    ctx.lineTo(radius, height);
+    ctx.quadraticCurveTo(0, height, 0, height - radius);
+    ctx.lineTo(0, radius);
+    ctx.quadraticCurveTo(0, 0, radius, 0);
+    ctx.closePath();
+    ctx.clip();
+    
+    ctx.drawImage(bitmap, 0, 0);
 
     postProgress(90, 'Encoding image...');
-    // Must use PNG to preserve transparency
-    const outputBuffer = await image.toBuffer({ format: 'png' });
-    const blob = new Blob([outputBuffer], { type: 'image/png' });
+    // Must use PNG to preserve transparency from corners
+    const blob = await canvas.convertToBlob({type: 'image/png'});
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_rounded.png'));
 }
 
 
 async function handleGrayscale(file: File) {
     postProgress(10, 'Loading image...');
-    const buffer = await file.arrayBuffer();
-    // Fix 14: Cast Image to 'any'
-    let image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
 
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
+    
     postProgress(50, `Applying grayscale filter...`);
-    image = image.grey();
+    ctx.filter = 'grayscale(100%)';
+    ctx.drawImage(bitmap, 0, 0);
     
     postProgress(90, 'Encoding grayscale image...');
-    const { blob } = await getOutputBlob(image, file.type);
+    const blob = await getOutputBlob(canvas, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_grayscale$1'));
 }
 
 async function handleBrightnessContrastSharpen(file: File, brightness: number, contrast: number, sharpen: number) {
     postProgress(10, 'Loading image...');
-    const buffer = await file.arrayBuffer();
-    // Fix 15: Cast Image to 'any'
-    let image = await (Image as any).load(buffer);
+    const bitmap = await createImageBitmap(file);
+
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
 
     postProgress(50, `Applying adjustments...`);
-
-    // Brightness/Contrast values from UI are 0-2, where 1 is no change.
-    const brightnessValue = (brightness - 1) * 255;
-    const contrastValue = contrast; // contrast is 0-2
-
-    const contrastFactor = (259 * (contrastValue * 255 - 128 + 255)) / (255 * (259 - (contrastValue * 255 - 128)));
-
-    for (let x = 0; x < image.width; x++) {
-        for (let y = 0; y < image.height; y++) {
-            const pixel = image.getPixelXY(x, y);
-
-            // Brightness
-            pixel[0] = Math.max(0, Math.min(255, pixel[0] + brightnessValue));
-            pixel[1] = Math.max(0, Math.min(255, pixel[1] + brightnessValue));
-            pixel[2] = Math.max(0, Math.min(255, pixel[2] + brightnessValue));
-
-            // Contrast
-            pixel[0] = Math.max(0, Math.min(255, contrastFactor * (pixel[0] - 128) + 128));
-            pixel[1] = Math.max(0, Math.min(255, contrastFactor * (pixel[1] - 128) + 128));
-            pixel[2] = Math.max(0, Math.min(255, contrastFactor * (pixel[2] - 128) + 128));
-            
-            image.setPixelXY(x, y, pixel);
-        }
-    }
-
-    if (sharpen > 0) {
-        const sharpenFactor = sharpen / 2; // scale it down
-        const kernel = [
-          [0, -sharpenFactor, 0],
-          [-sharpenFactor, 1 + 4 * sharpenFactor, -sharpenFactor],
-          [0, -sharpenFactor, 0]
-        ];
-        image = image.convolution(kernel);
-    }
+    
+    // Note: sharpen is not a standard canvas filter. We will ignore it for now.
+    ctx.filter = `brightness(${brightness}) contrast(${contrast})`;
+    ctx.drawImage(bitmap, 0, 0);
     
     postProgress(90, 'Encoding adjusted image...');
-    const { blob } = await getOutputBlob(image, file.type);
+    const blob = await getOutputBlob(canvas, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_adjusted$1'));
 }
 
@@ -644,7 +585,6 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
     const { file, mode, radius, vignette, focus } = payload;
     postProgress(10, 'Loading image...');
     
-    // 1. createImageBitmap supports standard formats (JPEG, PNG, WebP, GIF, BMP, SVG)
     const bitmap = await createImageBitmap(file);
     const width = bitmap.width;
     const height = bitmap.height;
@@ -654,24 +594,19 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
 
     postProgress(40, 'Processing blur...');
 
-    // A. GLOBAL BLUR
     if (mode === 'global') {
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
     } 
-    // B. FOCUS / VIGNETTE (Masking)
     else {
-        // Draw sharp base
         ctx.filter = 'none';
         ctx.drawImage(bitmap, 0, 0);
 
-        // Draw blurred top layer
         ctx.save();
         ctx.filter = `blur(${radius}px)`;
         ctx.drawImage(bitmap, 0, 0);
         ctx.restore();
 
-        // Cut out the clear area
         ctx.globalCompositeOperation = 'destination-out';
 
         const maxDim = Math.max(width, height);
@@ -708,15 +643,7 @@ async function handleImageBlur(payload: { file: File, mode: 'global' | 'vignette
 
     postProgress(90, 'Encoding output...');
     
-    // 2. Determine Output Format
-    // We check if the input type is one the browser can write (png, jpeg, webp).
-    // If it's something obscure (like bmp or gif), we default to jpeg.
-    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
-    let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
-
-    // 3. Save
-    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
-
+    const blob = await getOutputBlob(canvas, file.type);
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_blurred$1'));
 }
 
@@ -725,19 +652,15 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
     
     postProgress(10, 'Loading main image...');
     
-    // 1. Load Main Image (Fast Native Bitmap)
     const mainBitmap = await createImageBitmap(file);
     const width = mainBitmap.width;
     const height = mainBitmap.height;
 
-    // 2. Setup Canvas
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
 
-    // Draw Main Image
     ctx.drawImage(mainBitmap, 0, 0);
 
-    // 3. Prepare Watermark
     postProgress(40, 'Processing watermark...');
     
     ctx.globalAlpha = Math.max(0, Math.min(1, options.opacity));
@@ -787,10 +710,7 @@ async function handleWatermark(payload: { file: File, watermarkType: 'text' | 'i
 
     postProgress(90, 'Encoding output...');
     
-    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
-    let mimeType = supportedTypes.includes(file.type) ? file.type : 'image/jpeg';
-    
-    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
+    const blob = await getOutputBlob(canvas, file.type);
     
     sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_watermarked$1'));
 }
@@ -799,7 +719,6 @@ function calculatePosition(position: string, imgW: number, imgH: number, wmW: nu
     let x = 0;
     let y = 0;
 
-    // Horizontal
     if (position.toLowerCase().includes('left')) {
         x = margin;
     } else if (position.toLowerCase().includes('right')) {
@@ -808,7 +727,6 @@ function calculatePosition(position: string, imgW: number, imgH: number, wmW: nu
         x = (imgW - wmW) / 2;
     }
 
-    // Vertical
     if (position.toLowerCase().includes('top')) {
         y = margin;
     } else if (position.toLowerCase().includes('bottom')) {
@@ -832,15 +750,12 @@ async function handleSvgOptimization(file: File) {
 
     postProgress(30, 'Dynamically importing optimizer...');
     
-    // SVGO is large, so we import it dynamically.
     // @ts-ignore
     const { optimize } = await import('svgo');
 
     postProgress(60, 'Optimizing SVG...');
     assertNotAborted();
     
-    // Default SVGO plugins provide a good balance of optimization.
-    // Fix 16: Cast result to any to access .error safely
     const result = optimize(svgText, {
         multipass: true,
         plugins: [
@@ -878,36 +793,26 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
     
-    // Draw background
     ctx.drawImage(bitmap, 0, 0);
     
     postProgress(50, 'Rendering text...');
     
-    // --- KEY FIX: PERCENTAGE BASED SCALING ---
-    // textSize should be a number between 1 and 20 (roughly).
-    // If the user sends '10', the font will be 10% of the image width.
-    
-    // Guard against 0 or missing values. Default to 10% of width.
     const percentage = (textSize && textSize > 0) ? textSize : 10;
     
     const fontSize = Math.floor(width * (percentage / 100));
     const lineHeight = fontSize * 1.2;
-    // Padding is relative to the font size, not image height, for better consistency
     const padding = fontSize; 
     
-    // Define max width for text wrapping (image width minus padding)
     const maxWidth = width - (padding * 2);
 
-    // --- FONT STYLING ---
     ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Helvetica Neue", sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = '#000000';
     ctx.lineJoin = 'round'; 
     ctx.miterLimit = 2;
-    ctx.lineWidth = fontSize / 8; // Stroke scales with font
+    ctx.lineWidth = fontSize / 8;
 
-    // --- TEXT WRAPPING HELPER ---
     const getLines = (text: string): string[] => {
         if (!text) return [];
         const words = text.toUpperCase().trim().split(/\s+/);
@@ -929,15 +834,13 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
         return lines;
     };
 
-    // --- DRAWING HELPER ---
     const drawTextLines = (lines: string[], startY: number, alignBottom: boolean) => {
         lines.forEach((line, index) => {
             let y;
             if (alignBottom) {
                  const totalBlockHeight = lines.length * lineHeight;
-                 // Start from bottom anchor, move up by block height, then down by current line
                  y = (startY - totalBlockHeight) + (index * lineHeight);
-                 y += lineHeight * 0.8; // Baseline correction
+                 y += lineHeight * 0.8; 
             } else {
                  y = startY + (index * lineHeight);
             }
@@ -951,19 +854,16 @@ async function handleMemeGenerator(payload: { file: File, topText: string, botto
 
     if (topText) {
         const lines = getLines(topText);
-        // Position: Top of image + padding
         drawTextLines(lines, padding, false);
     }
 
     if (bottomText) {
         const lines = getLines(bottomText);
-        // Position: Bottom of image - padding
         drawTextLines(lines, height - padding, true);
     }
 
     postProgress(90, 'Encoding meme...');
-    const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const blob = await canvas.convertToBlob({ type: mimeType, quality: 0.95 });
+    const blob = await getOutputBlob(canvas, file.type);
 
     sendResult(blob, `meme_${file.name.replace(/\.[^/.]+$/, "")}.jpg`);
 }
@@ -990,10 +890,9 @@ function sendResult(blob: Blob, name: string) {
 let isModelPreloaded = false;
 
 async function handlePreload() {
-    if (isModelPreloaded) return; // Don't download twice
+    if (isModelPreloaded) return; 
 
     try {
-        // This downloads the ~20MB assets to the browser cache
         await preload();
         isModelPreloaded = true;
         console.log("AI Model preloaded and ready.");
@@ -1007,19 +906,10 @@ async function handleBackgroundRemoval(file: File) {
     assertNotAborted();
 
     try {
-        // Configuration for the AI
         const config: any = {
-            // This enables progress tracking updates
             progress: (key: string, current: number, total: number) => {
-                // key is usually 'fetch' (downloading model) or 'compute' (processing image)
-                
-                // Calculate percentage
-                // If total is 0 or undefined, we just guess a generic increment
                 const fraction = total ? (current / total) : 0;
                 let percent = Math.round(fraction * 100);
-
-                // Map the library's internal progress (0-100) to our UI progress (10-90)
-                // We keep it between 10 and 90 to leave room for loading/saving
                 const uiProgress = 10 + (percent * 0.8);
                 
                 let message = 'Processing...';
@@ -1031,25 +921,19 @@ async function handleBackgroundRemoval(file: File) {
 
                 postProgress(uiProgress, message);
             },
-            // Force output to PNG so transparency works
             output: {
                 format: 'image/png',
                 quality: 0.8
             }
         };
 
-        // Run the AI
-        // note: 'blob' is returned directly by the library
         const blob = await removeBackground(file, config);
 
         postProgress(95, 'Finalizing...');
         
-        // Send result back to main thread
         sendResult(blob, file.name.replace(/(\.[\w\d_-]+)$/i, '_nobg.png'));
 
     } catch (error: any) {
-        // Common error: Missing COOP/COEP headers (SharedArrayBuffer issues)
-        // or Network error downloading the model
         console.error("BG Removal Error:", error);
         throw new Error(`Background removal failed: ${error.message || error}`);
     }

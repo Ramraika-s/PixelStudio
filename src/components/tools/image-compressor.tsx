@@ -6,14 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, FileImage, RefreshCw, TriangleAlert, Info } from 'lucide-react';
+import { Download, RefreshCw, TriangleAlert, Info } from 'lucide-react';
 import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Slider } from '../ui/slider';
 import { formatBytes } from '@/lib/utils';
 import { Badge } from '../ui/badge';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import { Input } from '../ui/input';
 
 type WorkerMessage = {
   type: 'progress' | 'result' | 'error';
@@ -90,11 +89,9 @@ export default function ImageCompressor() {
 
     const payload = {
       file,
-      options: {
-        mode: compressionMode,
-        quality: quality / 100,
-        targetSize: targetSize / 1024, // convert KB to MB for worker
-      }
+      mode: compressionMode,
+      quality: quality / 100,
+      targetSizeKB: targetSize,
     };
     workerRef.current?.postMessage({ tool: 'image-compressor', payload });
   };

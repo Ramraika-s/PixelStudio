@@ -39,12 +39,12 @@ export default function ImageCropper() {
   const [crop, setCrop] = useState({ x: 10, y: 10, width: 80, height: 80 });
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
-  const [naturalImageSize, setNaturalImageSize] = useState({ width: 0, height: 0 });
-
+  
   const workerRef = useRef<Worker | null>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const bitmapRef = useRef<ImageBitmap | null>(null);
+
   const interactionRef = useRef<InteractionState>({ 
     active: false, type: null, handle: null, startX: 0, startY: 0, startCrop: crop 
   });
@@ -68,69 +68,60 @@ export default function ImageCropper() {
     return () => {
       workerRef.current?.terminate();
       if(result?.url) URL.revokeObjectURL(result.url);
+      bitmapRef.current?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
-  useEffect(() => {
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setFilePreview(url);
-      return () => URL.revokeObjectURL(url);
-    }
-  }, [file]);
-  
-  useEffect(() => {
-    const handleMouseUp = () => {
-      interactionRef.current.active = false;
-    };
-    window.addEventListener('mouseup', handleMouseUp);
-    return () => window.removeEventListener('mouseup', handleMouseUp);
-  }, []);
-  
-    useEffect(() => {
-    if (!filePreview || !previewCanvasRef.current || !imageRef.current || naturalImageSize.width === 0) return;
+  const drawPreview = useCallback(() => {
+    if (!filePreview || !previewCanvasRef.current || !bitmapRef.current) return;
 
-    const image = imageRef.current;
+    const bitmap = bitmapRef.current;
     const canvas = previewCanvasRef.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const { width: naturalWidth, height: naturalHeight } = naturalImageSize;
-
-    const sx = (crop.x / 100) * naturalWidth;
-    const sy = (crop.y / 100) * naturalHeight;
-    const sWidth = (crop.width / 100) * naturalWidth;
-    const sHeight = (crop.height / 100) * naturalHeight;
+    const sx = (crop.x / 100) * bitmap.width;
+    const sy = (crop.y / 100) * bitmap.height;
+    const sWidth = (crop.width / 100) * bitmap.width;
+    const sHeight = (crop.height / 100) * bitmap.height;
     
-    // Set canvas dimensions to match cropped aspect ratio
     const dWidth = 300;
-    const dHeight = (sHeight / sWidth) * dWidth;
+    const dHeight = sHeight > 0 ? (sHeight / sWidth) * dWidth : 0;
     canvas.width = dWidth;
     canvas.height = dHeight;
 
-    ctx.drawImage(image, sx, sy, sWidth, sHeight, 0, 0, dWidth, dHeight);
+    ctx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, dWidth, dHeight);
 
-  }, [filePreview, crop, naturalImageSize]);
+  }, [filePreview, crop]);
+
+  useEffect(() => {
+    drawPreview();
+  }, [drawPreview]);
 
 
-  const handleFileAccepted = (acceptedFiles: File[]) => {
+  const handleFileAccepted = async (acceptedFiles: File[]) => {
     handleReset();
-    setFile(acceptedFiles[0]);
+    const currentFile = acceptedFiles[0];
+    setFile(currentFile);
+    if (currentFile) {
+        const url = URL.createObjectURL(currentFile);
+        setFilePreview(url);
+        bitmapRef.current = await createImageBitmap(currentFile);
+    }
   };
   
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const { naturalWidth, naturalHeight } = e.currentTarget;
-    setNaturalImageSize({ width: naturalWidth, height: naturalHeight });
     const container = imageContainerRef.current;
-    if (container) {
-      const { width, height } = container.getBoundingClientRect();
-      const aspectRatio = naturalWidth / naturalHeight;
-      if (width / aspectRatio <= height) {
-        setImageSize({ width: width, height: width / aspectRatio });
-      } else {
-        setImageSize({ width: height * aspectRatio, height: height });
-      }
+    if (container && bitmapRef.current) {
+        const { naturalWidth, naturalHeight } = e.currentTarget;
+        const { width, height } = container.getBoundingClientRect();
+        const aspectRatio = naturalWidth / naturalHeight;
+        if (width / aspectRatio <= height) {
+            setImageSize({ width: width, height: width / aspectRatio });
+        } else {
+            setImageSize({ width: height * aspectRatio, height: height });
+        }
     }
   };
 
@@ -193,18 +184,15 @@ export default function ImageCropper() {
   }, [imageSize.width, imageSize.height]);
 
   useEffect(() => {
-    const container = imageContainerRef.current;
-    if (container) {
-      const up = () => interactionRef.current.active = false;
-      const move = (e: MouseEvent) => handleMouseMove(e);
-      
-      window.addEventListener('mousemove', move);
-      window.addEventListener('mouseup', up);
-      
-      return () => {
-        window.removeEventListener('mousemove', move);
-        window.removeEventListener('mouseup', up);
-      }
+    const up = () => interactionRef.current.active = false;
+    const move = (e: MouseEvent) => handleMouseMove(e);
+    
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
     }
   }, [handleMouseMove]);
 
@@ -224,6 +212,11 @@ export default function ImageCropper() {
     if (result?.url) {
       URL.revokeObjectURL(result.url);
     }
+    if (filePreview) {
+      URL.revokeObjectURL(filePreview);
+    }
+    bitmapRef.current?.close();
+    bitmapRef.current = null;
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
@@ -252,7 +245,6 @@ export default function ImageCropper() {
                         {filePreview && (
                             <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
                                 <Image
-                                    ref={imageRef}
                                     src={filePreview}
                                     alt="Image to crop"
                                     fill

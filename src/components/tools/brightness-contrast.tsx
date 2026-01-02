@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, RefreshCw, TriangleAlert, Sun, Moon, Wand } from 'lucide-react';
+import { Download, RefreshCw, TriangleAlert, Wand } from 'lucide-react';
 import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Slider } from '../ui/slider';
@@ -29,7 +29,7 @@ export default function BrightnessContrast() {
   const [error, setError] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(100); // 0-200, 100 is default
   const [contrast, setContrast] = useState(100); // 0-200, 100 is default
-  const [sharpen, setSharpen] = useState(0); // 0-100
+  const [sharpen, setSharpen] = useState(0); // 0-100 (ignored for now as it's not native)
   
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -79,9 +79,9 @@ export default function BrightnessContrast() {
         tool: 'brightness-contrast-sharpen', 
         payload: { 
             file, 
-            brightness: brightness / 100, // Convert to 0-2 range
-            contrast: contrast / 100,     // Convert to 0-2 range
-            sharpen: sharpen / 100,         // Convert to 0-1 range
+            brightness: brightness / 100, // Convert to 0-2 range for canvas filter
+            contrast: contrast / 100,     // Convert to 0-2 range for canvas filter
+            sharpen: sharpen / 100,
         } 
     });
   };
@@ -174,7 +174,7 @@ export default function BrightnessContrast() {
               </div>
               <div className="grid w-full items-center gap-3">
                 <div className="flex justify-between items-center">
-                  <Label htmlFor="sharpen">Sharpness</Label>
+                  <Label htmlFor="sharpen" className="text-muted-foreground">Sharpness (Coming Soon)</Label>
                   <span className="text-sm font-medium text-muted-foreground">{sharpen}</span>
                 </div>
                 <Slider
@@ -184,6 +184,7 @@ export default function BrightnessContrast() {
                   step={1}
                   value={[sharpen]}
                   onValueChange={(value) => setSharpen(value[0])}
+                  disabled={true}
                 />
               </div>
             </div>

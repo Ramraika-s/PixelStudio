@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, FileImage, RefreshCw, TriangleAlert, Info } from 'lucide-react';
+import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import Image from 'next/image';
 import { Label } from '../ui/label';
 import { Input } from '../ui/input';
@@ -81,7 +81,9 @@ export default function ImageResizer({ presets, defaultPreset }: ImageResizerPro
 
     return () => {
       workerRef.current?.terminate();
+      if (result?.url) URL.revokeObjectURL(result.url);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
   useEffect(() => {
@@ -192,7 +194,7 @@ export default function ImageResizer({ presets, defaultPreset }: ImageResizerPro
                     alt={file.name}
                     width={400}
                     height={300}
-                    className="rounded-md"
+                    className="rounded-md object-contain"
                 />}
                 {originalDimensions.current && 
                   <Badge variant="secondary" className="absolute top-2 left-2">{originalDimensions.current.w} x {originalDimensions.current.h}</Badge>
@@ -279,7 +281,7 @@ export default function ImageResizer({ presets, defaultPreset }: ImageResizerPro
                     alt="Resized image"
                     width={400}
                     height={300}
-                    className="rounded-md"
+                    className="rounded-md object-contain"
                 />
             </div>
             <div className="flex gap-4">

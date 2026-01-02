@@ -45,7 +45,9 @@ export default function PassportPhotoMaker() {
 
     return () => {
       workerRef.current?.terminate();
+      if (result?.url) URL.revokeObjectURL(result.url);
     };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleFileAccepted = (acceptedFiles: File[]) => {
@@ -63,6 +65,7 @@ export default function PassportPhotoMaker() {
   };
 
   const handleReset = () => {
+    if (result?.url) URL.revokeObjectURL(result.url);
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
