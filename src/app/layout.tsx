@@ -10,7 +10,7 @@ import { Analytics } from "@vercel/analytics/next"
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
-const siteUrl = process.env.SITE_URL || 'https://pixelstudiotools.vercel.app';
+const siteUrl = process.env.SITE_URL?.trim() || 'http://localhost:3000';
 
 export const metadata: Metadata = {
   title: 'PixelStudio - Free Online Image & File Tools',

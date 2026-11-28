@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+export {};
+
 let aborted = false;
 
 self.onmessage = async (event) => {
@@ -75,7 +77,7 @@ async function handleImageToPdf(files: File[]) {
 
   postProgress(95, 'Finalizing PDF...');
   const bytes = await pdfDoc.save();
-  sendResult(new Blob([bytes], { type: 'application/pdf' }), 'converted.pdf');
+  sendResult(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), 'converted.pdf');
 }
 
 /* ================================

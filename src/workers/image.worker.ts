@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+export {};
+
 /* ================================
    Abort Handling & Utilities
 ================================ */
@@ -214,7 +216,7 @@ async function handlePassportPhoto(file: File, type: 'india' | 'us') {
     const bitmap = await createImageBitmap(file);
     assertNotAborted();
 
-    let TARGET_W_PX, TARGET_H_PX, TARGET_ASPECT;
+    let TARGET_W_PX, TARGET_H_PX;
     if (type === 'us') {
         const TARGET_SIZE_INCHES = 2;
         const DPI = 300;
@@ -226,7 +228,7 @@ async function handlePassportPhoto(file: File, type: 'india' | 'us') {
         TARGET_W_PX = Math.round(TARGET_W_CM / 2.54 * DPI);
         TARGET_H_PX = Math.round(TARGET_H_CM / 2.54 * DPI);
     }
-    TARGET_ASPECT = TARGET_W_PX / TARGET_H_PX;
+    const TARGET_ASPECT = TARGET_W_PX / TARGET_H_PX;
 
     let sx=0, sy=0, sWidth=bitmap.width, sHeight=bitmap.height;
     const currentAspect = bitmap.width / bitmap.height;

@@ -1,6 +1,6 @@
 /** @type {import('next-sitemap').IConfig} */
 module.exports = {
-  siteUrl: process.env.SITE_URL || 'https://pixelstudiotools.vercel.app',
+  siteUrl: process.env.SITE_URL?.trim() || 'http://localhost:3000',
   generateRobotsTxt: true,
   // Include all routes in the sitemap
   transform: async (config, path) => {

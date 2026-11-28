@@ -81,12 +81,13 @@ export default function LazyImageEditor({ imageSrc, onReset }: EditorProps) {
   };
   
   // 5. Handle Manual Crop -> Switch to Free
-  const handleManualCrop = (e: Cropper.CropEvent) => {
+  const handleManualCrop = (e: Cropper.CropStartEvent) => {
     // These actions happen when user drags a corner/edge
-    const manualResizeActions = ['e', 'w', 'n', 's', 'ne', 'nw', 'se', 'sw'];
+    const manualResizeActions: Cropper.Action[] = ['e', 'w', 'n', 's', 'ne', 'nw', 'se', 'sw'];
     if (manualResizeActions.includes(e.detail.action)) {
       if (!isNaN(aspect)) {
         setAspect(NaN); // Switch to Free mode
+        cropperRef.current?.cropper.setAspectRatio(NaN);
       }
     }
   };
@@ -151,7 +152,7 @@ export default function LazyImageEditor({ imageSrc, onReset }: EditorProps) {
               background={false}
               autoCropArea={1}
               checkOrientation={false}
-              crop={handleManualCrop}
+              cropstart={handleManualCrop}
             />
           </div>
         </CardContent>

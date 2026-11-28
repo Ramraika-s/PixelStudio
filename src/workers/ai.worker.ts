@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+export {};
+
 let aborted = false;
 let isModelPreloaded = false;
 let bgModule: any = null; // Cache the imported module
@@ -83,7 +85,7 @@ async function handleBackgroundRemoval(file: File) {
             progress: (key: string, current: number, total: number) => {
                 assertNotAborted();
                 const fraction = total ? (current / total) : 0;
-                let percent = Math.round(fraction * 100);
+                const percent = Math.round(fraction * 100);
                 
                 let message = 'Processing...';
                 let uiProgress = 0;

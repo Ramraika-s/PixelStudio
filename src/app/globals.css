@@ -23,6 +23,7 @@
     --border: 25 25% 85%;
     --input: 25 25% 85%;
     --ring: 30 65% 45%;
+    --radius: 0.5rem;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -82,5 +83,16 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .bg-checkerboard {
+    background-color: hsl(var(--muted));
+    background-image: repeating-conic-gradient(
+      hsl(var(--border)) 0% 25%,
+      transparent 0% 50%
+    );
+    background-size: 16px 16px;
   }
 }

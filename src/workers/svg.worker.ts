@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+export {};
+
 let aborted = false;
 
 self.onmessage = async (event) => {

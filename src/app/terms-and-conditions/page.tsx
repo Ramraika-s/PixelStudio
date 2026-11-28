@@ -21,7 +21,7 @@ export default function TermsAndConditionsPage() {
           <div className="space-y-2">
             <h2 className="text-xl font-semibold font-headline">1. Introduction</h2>
             <p>
-              Welcome to PixelStudio ("we," "our," or "us"). By accessing or using our website, you agree to be bound by these Terms and Conditions ("Terms") and our <Link href="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>. If you do not agree to these Terms, you must strictly stop using the Service.
+              Welcome to PixelStudio (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;). By accessing or using our website, you agree to be bound by these Terms and Conditions (&ldquo;Terms&rdquo;) and our <Link href="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>. If you do not agree to these Terms, you must strictly stop using the Service.
             </p>
           </div>
 
@@ -57,7 +57,7 @@ export default function TermsAndConditionsPage() {
           <div className="space-y-2">
             <h2 className="text-xl font-semibold font-headline">5. Disclaimer of Warranties</h2>
             <p>
-              THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE." TO THE FULLEST EXTENT PERMITTED BY LAW, PIXELSTUDIO DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT GUARANTEE THAT THE TOOLS WILL BE ERROR-FREE OR THAT THE OUTPUT WILL BE PERFECT.
+              THE SERVICE IS PROVIDED &ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE.&rdquo; TO THE FULLEST EXTENT PERMITTED BY LAW, PIXELSTUDIO DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT GUARANTEE THAT THE TOOLS WILL BE ERROR-FREE OR THAT THE OUTPUT WILL BE PERFECT.
             </p>
           </div>
 
