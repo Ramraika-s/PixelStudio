@@ -1,127 +1,198 @@
 /// <reference lib="webworker" />
 
+import { buildOutputFileName } from '@/lib/processors/mime-utils';
+import {
+  postWorkerError,
+  postWorkerProgress,
+  postWorkerResult,
+  releaseOffscreenCanvas,
+  type WorkerMultiResultMessage,
+} from './worker-utils';
+
 export {};
+
+type PdfWorkerRequest =
+  | { type: 'abort' }
+  | { tool: 'image-to-pdf'; payload: { files: File[] } }
+  | { tool: 'pdf-to-image'; payload: { file: File } };
 
 let aborted = false;
 
-self.onmessage = async (event) => {
-  if (event.data?.type === 'abort') {
+function assertNotAborted(): void {
+  if (aborted) {
+    throw new Error('Operation cancelled by user.');
+  }
+}
+
+self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
+  const data = event.data;
+  if ('type' in data && data.type === 'abort') {
     aborted = true;
     return;
   }
 
-  const { tool, payload } = event.data;
+  if (!('tool' in data)) {
+    postWorkerError(self, new Error('Invalid message sent to pdf.worker.'));
+    return;
+  }
 
   try {
     aborted = false;
 
-    switch (tool) {
+    switch (data.tool) {
       case 'image-to-pdf':
-        await handleImageToPdf(payload.files);
+        await handleImageToPdf(data.payload.files);
         break;
       case 'pdf-to-image':
-        await handlePdfToImage(payload.file);
+        await handlePdfToImage(data.payload.file);
         break;
-      default:
-        throw new Error(`Unknown tool in pdf.worker: ${tool}`);
+      default: {
+        const exhaustive: never = data;
+        throw new Error(`Unknown tool in pdf.worker: ${String(exhaustive)}`);
+      }
     }
-  } catch (err: any) {
-    self.postMessage({ type: 'error', error: err.message });
+  } catch (err: unknown) {
+    postWorkerError(self, err);
   }
 };
 
-function assertNotAborted() {
-  if (aborted) throw new Error('Operation cancelled by user.');
-}
-
-function postProgress(progress: number, message: string) {
-  self.postMessage({ type: 'progress', progress, message });
-}
-
-function sendResult(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  self.postMessage({
-    type: 'result',
-    fileName: name,
-    resultUrl: url,
-  });
-}
-
 /* ================================
-   Image → PDF
+   Image -> PDF
 ================================ */
 
-async function handleImageToPdf(files: File[]) {
+async function rasterizeToPngBytes(file: File): Promise<ArrayBuffer> {
+  const bitmap = await createImageBitmap(file);
+  let canvas: OffscreenCanvas | null = null;
+  try {
+    canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not initialize canvas context to convert image for PDF.');
+    }
+    ctx.drawImage(bitmap, 0, 0);
+    const pngBlob = await canvas.convertToBlob({ type: 'image/png' });
+    return pngBlob.arrayBuffer();
+  } finally {
+    bitmap.close();
+    releaseOffscreenCanvas(canvas);
+  }
+}
+
+async function handleImageToPdf(files: File[]): Promise<void> {
+  if (!files || files.length === 0) {
+    throw new Error('Please add at least one image to convert to PDF.');
+  }
+
   const { PDFDocument } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
+  let embeddedCount = 0;
+  const skippedFiles: string[] = [];
 
   for (let i = 0; i < files.length; i++) {
     assertNotAborted();
-    postProgress(((i + 1) / files.length) * 90, `Processing ${i + 1}/${files.length}`);
-
-    const buf = await files[i].arrayBuffer();
-    let img;
+    const file = files[i];
+    postWorkerProgress(
+      self,
+      Math.round(((i + 1) / files.length) * 90),
+      `Processing ${i + 1}/${files.length}: ${file.name}`
+    );
 
     try {
-      if (files[i].type === 'image/jpeg') img = await pdfDoc.embedJpg(buf);
-      else if (files[i].type === 'image/png') img = await pdfDoc.embedPng(buf);
-      else continue;
-    } catch (e) {
-      console.error(`Skipping unsupported image ${files[i].name}: ${e}`);
-      continue;
-    }
+      const mime = file.type.toLowerCase();
+      let img;
 
-    const page = pdfDoc.addPage([img.width, img.height]);
-    page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+      if (mime === 'image/jpeg' || mime === 'image/jpg') {
+        const buf = await file.arrayBuffer();
+        img = await pdfDoc.embedJpg(buf);
+      } else if (mime === 'image/png') {
+        const buf = await file.arrayBuffer();
+        img = await pdfDoc.embedPng(buf);
+      } else {
+        // Convert WebP or other browser-decodable image formats to PNG before embedding
+        const pngBuf = await rasterizeToPngBytes(file);
+        img = await pdfDoc.embedPng(pngBuf);
+      }
+
+      const page = pdfDoc.addPage([img.width, img.height]);
+      page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+      embeddedCount += 1;
+    } catch {
+      skippedFiles.push(file.name);
+    }
   }
 
-  postProgress(95, 'Finalizing PDF...');
+  if (embeddedCount === 0) {
+    throw new Error(
+      `Could not embed any of the selected images (${skippedFiles.join(', ')}). Please use valid JPG, PNG, or WebP files.`
+    );
+  }
+
+  postWorkerProgress(self, 95, 'Finalizing PDF...');
   const bytes = await pdfDoc.save();
-  sendResult(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), 'converted.pdf');
+  postWorkerResult(
+    self,
+    new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
+    'converted.pdf'
+  );
 }
 
 /* ================================
-   PDF → Image (pdf.js)
+   PDF -> Image (retained during Phase 2 for backward compatibility;
+   moved to main-thread pdf.js rendering in Phase 3)
 ================================ */
 
-async function handlePdfToImage(file: File) {
-  postProgress(5, 'Loading PDF library...');
+async function handlePdfToImage(file: File): Promise<void> {
+  postWorkerProgress(self, 5, 'Loading PDF library...');
   const pdfjsLib = await import('pdfjs-dist');
-  
-  // Set the worker source for pdfjs-dist to the locally hosted file
   pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
   const scale = 2;
   const quality = 0.85;
 
-  postProgress(15, 'Reading PDF file...');
+  postWorkerProgress(self, 15, 'Reading PDF file...');
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument(buf).promise;
 
-  const results: { blob: Blob; name: string }[] = [];
-  const numPages = pdf.numPages;
+  try {
+    const results: { blob: Blob; name: string }[] = [];
+    const numPages = pdf.numPages;
 
-  for (let i = 0; i < numPages; i++) {
-    assertNotAborted();
-    const progress = 20 + Math.round(((i + 1) / numPages) * 70);
-    postProgress(progress, `Rendering page ${i + 1} of ${numPages}`);
+    for (let i = 0; i < numPages; i++) {
+      assertNotAborted();
+      const progress = 20 + Math.round(((i + 1) / numPages) * 70);
+      postWorkerProgress(self, progress, `Rendering page ${i + 1} of ${numPages}`);
 
-    const page = await pdf.getPage(i + 1);
-    const viewport = page.getViewport({ scale });
+      const page = await pdf.getPage(i + 1);
+      let canvas: OffscreenCanvas | null = null;
+      try {
+        const viewport = page.getViewport({ scale });
+        canvas = new OffscreenCanvas(viewport.width, viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          throw new Error('Could not initialize canvas context for PDF rendering.');
+        }
 
-    const canvas = new OffscreenCanvas(viewport.width, viewport.height);
-    const ctx = canvas.getContext('2d')!;
-    
-    await page.render({ canvasContext: ctx as any, viewport } as any).promise;
+        await page.render({
+          canvas: null,
+          canvasContext: ctx as unknown as CanvasRenderingContext2D,
+          viewport,
+        }).promise;
 
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
-    results.push({
-      blob,
-      name: `${file.name.replace(/\.pdf$/i, '')}_page_${i + 1}.jpg`,
-    });
-    page.cleanup();
+        const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+        results.push({
+          blob,
+          name: buildOutputFileName(file.name, '.jpg', `_page_${i + 1}`),
+        });
+      } finally {
+        page.cleanup();
+        releaseOffscreenCanvas(canvas);
+      }
+    }
+
+    postWorkerProgress(self, 95, 'Finalizing results...');
+    const message: WorkerMultiResultMessage = { type: 'result-multi', results };
+    self.postMessage(message);
+  } finally {
+    await pdf.destroy();
   }
-
-  postProgress(95, 'Finalizing results...');
-  self.postMessage({ type: 'result-multi', results });
 }
