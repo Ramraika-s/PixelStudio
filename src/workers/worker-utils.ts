@@ -13,11 +13,6 @@ export interface WorkerResultMessage {
   type: 'result';
   fileName: string;
   blob: Blob;
-  /**
-   * Backward-compatible URL retained during Phase 2 while existing tools still read `resultUrl`.
-   * Removed in Phase 3 once all tool components migrate to `blob` + `useManagedObjectUrl`.
-   */
-  resultUrl: string;
   originalSize?: number;
   compressedSize?: number;
   resizedSize?: number;
@@ -80,7 +75,6 @@ export function postWorkerResult(
     type: 'result',
     fileName,
     blob,
-    resultUrl: URL.createObjectURL(blob),
     ...extra,
   };
   workerScope.postMessage(payload);

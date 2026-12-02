@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from 'react';
+import { useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { useManagedObjectUrl } from '@/hooks/use-object-url';
 
-// DYNAMIC IMPORT: Does not bundle the editor in the initial JS
 const LazyImageEditor = dynamic(() => import('@/components/lazy-image-editor'), {
   loading: () => (
     <div className="h-96 w-full flex flex-col items-center justify-center bg-muted/50 rounded-lg animate-pulse border-2 border-dashed">
@@ -14,43 +14,32 @@ const LazyImageEditor = dynamic(() => import('@/components/lazy-image-editor'), 
       <p className="text-muted-foreground font-medium">Loading PixelStudio Engine...</p>
     </div>
   ),
-  ssr: false, // Cropper is client-side only
+  ssr: false,
 });
 
-export default function ImageCropper() {
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
+const ACCEPT = { 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] };
 
-  const handleReset = () => {
-    if (imageSrc) {
-      URL.revokeObjectURL(imageSrc);
-    }
-    setImageSrc(null);
-  };
-  
-  // Cleanup object URL on unmount
-  useState(() => {
-    return () => {
-      if (imageSrc) {
-        URL.revokeObjectURL(imageSrc);
-      }
-    };
-  });
+export default function ImageCropper() {
+  const { url: imageSrc, setBlob: setImageBlob, clear: clearImageUrl } = useManagedObjectUrl();
+
+  const handleFilesAccepted = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return;
+      setImageBlob(files[0]);
+    },
+    [setImageBlob]
+  );
 
   return (
     <div className="w-full">
       {!imageSrc ? (
-        // STATE 1: Zero JS Loaded (Just Dropzone)
         <Card>
           <CardContent className="pt-6">
-            <FileDropzone
-                onFilesAccepted={(files) => setImageSrc(URL.createObjectURL(files[0]))}
-                accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-            />
+            <FileDropzone onFilesAccepted={handleFilesAccepted} accept={ACCEPT} />
           </CardContent>
         </Card>
       ) : (
-        // STATE 2: Load the Heavy Engine
-        <LazyImageEditor imageSrc={imageSrc} onReset={handleReset} />
+        <LazyImageEditor imageSrc={imageSrc} onReset={clearImageUrl} />
       )}
     </div>
   );

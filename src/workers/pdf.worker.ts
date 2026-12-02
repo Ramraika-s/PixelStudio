@@ -1,20 +1,18 @@
 /// <reference lib="webworker" />
 
-import { buildOutputFileName } from '@/lib/processors/mime-utils';
+import { readJpegExifOrientation } from '@/lib/processors/exif-orientation';
 import {
   postWorkerError,
   postWorkerProgress,
   postWorkerResult,
   releaseOffscreenCanvas,
-  type WorkerMultiResultMessage,
 } from './worker-utils';
 
 export {};
 
 type PdfWorkerRequest =
   | { type: 'abort' }
-  | { tool: 'image-to-pdf'; payload: { files: File[] } }
-  | { tool: 'pdf-to-image'; payload: { file: File } };
+  | { tool: 'image-to-pdf'; payload: { files: File[] } };
 
 let aborted = false;
 
@@ -39,17 +37,11 @@ self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
   try {
     aborted = false;
 
-    switch (data.tool) {
-      case 'image-to-pdf':
-        await handleImageToPdf(data.payload.files);
-        break;
-      case 'pdf-to-image':
-        await handlePdfToImage(data.payload.file);
-        break;
-      default: {
-        const exhaustive: never = data;
-        throw new Error(`Unknown tool in pdf.worker: ${String(exhaustive)}`);
-      }
+    if (data.tool === 'image-to-pdf') {
+      await handleImageToPdf(data.payload.files);
+    } else {
+      const exhaustive: never = data.tool;
+      throw new Error(`Unknown tool in pdf.worker: ${String(exhaustive)}`);
     }
   } catch (err: unknown) {
     postWorkerError(self, err);
@@ -72,6 +64,27 @@ async function rasterizeToPngBytes(file: File): Promise<ArrayBuffer> {
     ctx.drawImage(bitmap, 0, 0);
     const pngBlob = await canvas.convertToBlob({ type: 'image/png' });
     return pngBlob.arrayBuffer();
+  } finally {
+    bitmap.close();
+    releaseOffscreenCanvas(canvas);
+  }
+}
+
+async function normalizeOrientedJpegBytes(file: File): Promise<ArrayBuffer> {
+  // createImageBitmap applies EXIF orientation automatically (default imageOrientation: 'from-image')
+  const bitmap = await createImageBitmap(file);
+  let canvas: OffscreenCanvas | null = null;
+  try {
+    canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not initialize canvas context to normalize JPEG orientation.');
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0);
+    const jpegBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+    return jpegBlob.arrayBuffer();
   } finally {
     bitmap.close();
     releaseOffscreenCanvas(canvas);
@@ -102,8 +115,11 @@ async function handleImageToPdf(files: File[]): Promise<void> {
       let img;
 
       if (mime === 'image/jpeg' || mime === 'image/jpg') {
-        const buf = await file.arrayBuffer();
-        img = await pdfDoc.embedJpg(buf);
+        const rawBuf = await file.arrayBuffer();
+        const orientation = readJpegExifOrientation(rawBuf);
+        const jpegBuf =
+          orientation === 1 ? rawBuf : await normalizeOrientedJpegBytes(file);
+        img = await pdfDoc.embedJpg(jpegBuf);
       } else if (mime === 'image/png') {
         const buf = await file.arrayBuffer();
         img = await pdfDoc.embedPng(buf);
@@ -134,65 +150,4 @@ async function handleImageToPdf(files: File[]): Promise<void> {
     new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
     'converted.pdf'
   );
-}
-
-/* ================================
-   PDF -> Image (retained during Phase 2 for backward compatibility;
-   moved to main-thread pdf.js rendering in Phase 3)
-================================ */
-
-async function handlePdfToImage(file: File): Promise<void> {
-  postWorkerProgress(self, 5, 'Loading PDF library...');
-  const pdfjsLib = await import('pdfjs-dist');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-
-  const scale = 2;
-  const quality = 0.85;
-
-  postWorkerProgress(self, 15, 'Reading PDF file...');
-  const buf = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument(buf).promise;
-
-  try {
-    const results: { blob: Blob; name: string }[] = [];
-    const numPages = pdf.numPages;
-
-    for (let i = 0; i < numPages; i++) {
-      assertNotAborted();
-      const progress = 20 + Math.round(((i + 1) / numPages) * 70);
-      postWorkerProgress(self, progress, `Rendering page ${i + 1} of ${numPages}`);
-
-      const page = await pdf.getPage(i + 1);
-      let canvas: OffscreenCanvas | null = null;
-      try {
-        const viewport = page.getViewport({ scale });
-        canvas = new OffscreenCanvas(viewport.width, viewport.height);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          throw new Error('Could not initialize canvas context for PDF rendering.');
-        }
-
-        await page.render({
-          canvas: null,
-          canvasContext: ctx as unknown as CanvasRenderingContext2D,
-          viewport,
-        }).promise;
-
-        const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
-        results.push({
-          blob,
-          name: buildOutputFileName(file.name, '.jpg', `_page_${i + 1}`),
-        });
-      } finally {
-        page.cleanup();
-        releaseOffscreenCanvas(canvas);
-      }
-    }
-
-    postWorkerProgress(self, 95, 'Finalizing results...');
-    const message: WorkerMultiResultMessage = { type: 'result-multi', results };
-    self.postMessage(message);
-  } finally {
-    await pdf.destroy();
-  }
 }

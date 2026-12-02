@@ -1,51 +1,129 @@
-// lib/picaUtils.ts
+// src/lib/picaUtils.ts
 
-// Helper to inject the Pica script safely
-export const loadPicaScript = (src: string = '/pica.min.js') => {
-  return new Promise<void>((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) {
-      resolve();
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = src;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Failed to load script ${src}`));
-    document.body.appendChild(script);
-  });
-};
+export interface PicaResizeOptions {
+  unsharpAmount?: number;
+  unsharpRadius?: number;
+  unsharpThreshold?: number;
+}
 
-// The Processor function
-export const processImageWithPica = async (
-  sourceCanvas: HTMLCanvasElement, 
-  quality: number = 0.95
-): Promise<string> => {
-  if (!window.pica) {
-    throw new Error("Pica is not loaded");
+export interface PicaInstance {
+  resize: (
+    from: HTMLCanvasElement,
+    to: HTMLCanvasElement,
+    options?: PicaResizeOptions
+  ) => Promise<HTMLCanvasElement>;
+  toBlob: (
+    canvas: HTMLCanvasElement,
+    mimeType: string,
+    quality?: number
+  ) => Promise<Blob>;
+}
+
+type PicaFactory = () => PicaInstance;
+
+declare global {
+  interface Window {
+    pica?: PicaFactory;
+  }
+}
+
+let picaLoadPromise: Promise<void> | null = null;
+let picaSingleton: PicaInstance | null = null;
+
+/**
+ * Safely injects `/pica.min.js` once, deduplicating concurrent callers and clearing
+ * cached state on failure so retries work reliably.
+ */
+export function loadPicaScript(src = '/pica.min.js'): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Pica can only be loaded in a browser environment.'));
   }
 
-  const pica = window.pica();
-  
-  // Create a target canvas (Pica requires resizing from one canvas to another)
+  if (window.pica) {
+    return Promise.resolve();
+  }
+
+  if (picaLoadPromise) {
+    return picaLoadPromise;
+  }
+
+  picaLoadPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    if (existing) {
+      if (window.pica) {
+        resolve();
+        return;
+      }
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          existing.remove();
+          picaLoadPromise = null;
+          reject(new Error(`Failed to load script ${src}`));
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => {
+      if (window.pica) {
+        resolve();
+      } else {
+        script.remove();
+        picaLoadPromise = null;
+        reject(new Error('Pica script loaded but window.pica was not initialized.'));
+      }
+    };
+    script.onerror = () => {
+      script.remove();
+      picaLoadPromise = null;
+      reject(new Error(`Failed to load script ${src}`));
+    };
+    document.body.appendChild(script);
+  });
+
+  return picaLoadPromise;
+}
+
+function getPicaInstance(): PicaInstance {
+  if (!window.pica) {
+    throw new Error('Pica is not loaded.');
+  }
+  if (!picaSingleton) {
+    picaSingleton = window.pica();
+  }
+  return picaSingleton;
+}
+
+/**
+ * Processes a canvas with Pica Lanczos3 + unsharp mask and returns a JPEG Blob.
+ * Returning a Blob lets callers manage object URL creation and revocation cleanly.
+ */
+export async function processImageWithPica(
+  sourceCanvas: HTMLCanvasElement,
+  quality = 0.95
+): Promise<Blob> {
+  const pica = getPicaInstance();
+
   const targetCanvas = document.createElement('canvas');
   targetCanvas.width = sourceCanvas.width;
   targetCanvas.height = sourceCanvas.height;
 
-  // 1. Resize/Process using Lanczos3 (High Quality)
-  await pica.resize(sourceCanvas, targetCanvas, {
-    unsharpAmount: 80,
-    unsharpRadius: 0.6,
-    unsharpThreshold: 2
-  });
+  try {
+    await pica.resize(sourceCanvas, targetCanvas, {
+      unsharpAmount: 80,
+      unsharpRadius: 0.6,
+      unsharpThreshold: 2,
+    });
 
-  // 2. Export to Blob
-  const blob = await pica.toBlob(targetCanvas, 'image/jpeg', quality);
-  return URL.createObjectURL(blob);
-};
-
-// TypeScript definition
-declare global {
-  interface Window {
-    pica: any;
+    return await pica.toBlob(targetCanvas, 'image/jpeg', quality);
+  } finally {
+    targetCanvas.width = 0;
+    targetCanvas.height = 0;
   }
 }

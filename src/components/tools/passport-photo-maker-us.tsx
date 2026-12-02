@@ -1,77 +1,99 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Download, FileImage, RefreshCw, TriangleAlert, Ruler } from 'lucide-react';
 import Image from 'next/image';
+import { useWorker } from '@/hooks/use-worker';
+import { useManagedObjectUrl } from '@/hooks/use-object-url';
+import { formatBytes } from '@/lib/utils';
+import type { WorkerOutgoingMessage } from '@/workers/worker-utils';
 
-type WorkerMessage = {
-  type: 'progress' | 'result' | 'error';
-  progress?: number;
-  message?: string;
-  resultUrl?: string;
-  fileName?: string;
-  error?: string;
+const ACCEPT = { 'image/*': ['.jpg', '.jpeg', '.png', '.webp'] };
+
+type PassportUsWorkerRequest = {
+  tool: 'passport-photo-maker-us';
+  payload: { file: File };
 };
+
+const createImageWorker = () =>
+  new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
 
 export default function PassportPhotoMakerUS() {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string } | null>(null);
+  const [resultMeta, setResultMeta] = useState<{ name: string; outputSize: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
+  const { url: resultUrl, setBlob: setResultBlob, clear: clearResultUrl } = useManagedObjectUrl();
 
-  useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/image.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, error } = event.data;
-      if (type === 'progress' && progress !== undefined && message) {
-        setProgress(progress);
-        setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName) {
-        setResult({ url: resultUrl, name: fileName });
+  const handleWorkerMessage = useCallback(
+    (data: WorkerOutgoingMessage) => {
+      if (data.type === 'progress') {
+        setProgress(data.progress);
+        setProgressMessage(data.message);
+      } else if (data.type === 'result') {
+        setResultBlob(data.blob);
+        setResultMeta({
+          name: data.fileName,
+          outputSize: data.outputSize ?? data.blob.size,
+        });
         setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
+      } else if (data.type === 'error') {
+        setError(data.error);
         setIsProcessing(false);
       }
-    };
+    },
+    [setResultBlob]
+  );
 
-    return () => {
-      workerRef.current?.terminate();
-    };
+  const handleWorkerError = useCallback((message: string) => {
+    setError(message);
+    setIsProcessing(false);
   }, []);
 
-  const handleFileAccepted = (acceptedFiles: File[]) => {
-    handleReset();
-    setFile(acceptedFiles[0]);
-  };
-
-  const handleProcess = () => {
-    if (!file) return;
-    setIsProcessing(true);
-    setProgress(0);
-    setResult(null);
-    setError(null);
-    workerRef.current?.postMessage({ tool: 'passport-photo-maker-us', payload: { file } });
-  };
-
-  const handleReset = () => {
-    if (result?.url) {
-        URL.revokeObjectURL(result.url);
+  const { postMessage } = useWorker<PassportUsWorkerRequest, WorkerOutgoingMessage>(
+    createImageWorker,
+    {
+      onMessage: handleWorkerMessage,
+      onError: handleWorkerError,
     }
+  );
+
+  const handleReset = useCallback(() => {
+    clearResultUrl();
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
     setProgressMessage('');
-    setResult(null);
+    setResultMeta(null);
     setError(null);
+  }, [clearResultUrl]);
+
+  const handleFileAccepted = useCallback(
+    (acceptedFiles: File[]) => {
+      if (acceptedFiles.length === 0) return;
+      handleReset();
+      setFile(acceptedFiles[0]);
+    },
+    [handleReset]
+  );
+
+  const handleProcess = () => {
+    if (!file) return;
+    clearResultUrl();
+    setResultMeta(null);
+    setIsProcessing(true);
+    setProgress(0);
+    setProgressMessage('Preparing photo...');
+    setError(null);
+    postMessage({ tool: 'passport-photo-maker-us', payload: { file } });
   };
 
   return (
@@ -81,25 +103,19 @@ export default function PassportPhotoMakerUS() {
           <Ruler className="h-4 w-4" />
           <AlertTitle>US Passport Photo Specifications</AlertTitle>
           <AlertDescription>
-            This tool will crop your image to a 2x2 inch (600x600 pixels at 300 DPI) square format. Ensure your head is centered.
+            This tool crops your image to a 2x2 inch (600x600 pixels at 300 DPI) square format.
+            Ensure your head is centered.
           </AlertDescription>
         </Alert>
 
-        {!file && (
-          <FileDropzone
-            onFilesAccepted={handleFileAccepted}
-            accept={{ 'image/*': ['.jpg', '.jpeg', '.png', '.webp'] }}
-          />
-        )}
+        {!file && <FileDropzone onFilesAccepted={handleFileAccepted} accept={ACCEPT} />}
 
-        {file && !isProcessing && !result && (
+        {file && !isProcessing && !resultUrl && (
           <div className="flex flex-col items-center gap-6">
             <div className="text-center p-4 border rounded-lg bg-muted/50">
               <FileImage className="mx-auto h-12 w-12 text-muted-foreground" />
               <p className="font-semibold mt-2">{file.name}</p>
-              <p className="text-sm text-muted-foreground">
-                ({(file.size / 1024).toFixed(2)} KB)
-              </p>
+              <p className="text-sm text-muted-foreground">({formatBytes(file.size)})</p>
             </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
@@ -114,7 +130,7 @@ export default function PassportPhotoMakerUS() {
           <div className="flex flex-col items-center gap-4">
             <p className="font-semibold">{progressMessage}</p>
             <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}%</p>
+            <p className="text-sm text-muted-foreground">{Math.round(progress)}%</p>
           </div>
         )}
 
@@ -126,24 +142,27 @@ export default function PassportPhotoMakerUS() {
           </Alert>
         )}
 
-        {result && (
+        {resultUrl && resultMeta && (
           <div className="flex flex-col items-center gap-6">
             <h3 className="text-xl font-semibold">Photo Ready!</h3>
-             <div className="relative p-4 border rounded-lg" style={{width: '300px', height: '300px'}}>
-                <Image
-                    src={result.url}
-                    alt="Processed US passport photo"
-                    fill
-                    style={{objectFit: 'cover'}}
-                    className="rounded-md"
-                />
+            <Badge variant="secondary">
+              Output size: {formatBytes(resultMeta.outputSize)} (600 × 600 px)
+            </Badge>
+            <div className="relative border rounded-lg overflow-hidden" style={{ width: 260, height: 260 }}>
+              <Image
+                src={resultUrl}
+                alt="Processed US passport photo"
+                fill
+                unoptimized
+                className="object-cover"
+              />
             </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
                 <RefreshCw className="mr-2 h-4 w-4" /> Create Another
               </Button>
               <Button asChild>
-                <a href={result.url} download={result.name}>
+                <a href={resultUrl} download={resultMeta.name}>
                   <Download className="mr-2 h-4 w-4" /> Download Photo
                 </a>
               </Button>

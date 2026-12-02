@@ -1,181 +1,201 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
-import { Textarea } from '../ui/textarea';
-import { Label } from '../ui/label';
 import { formatBytes } from '@/lib/utils';
 import { Badge } from '../ui/badge';
 import Image from 'next/image';
+import { useWorker } from '@/hooks/use-worker';
+import { useManagedObjectUrl, useObjectUrl } from '@/hooks/use-object-url';
+import type { WorkerOutgoingMessage } from '@/workers/worker-utils';
 
-type WorkerMessage = {
-  type: 'progress' | 'result' | 'error';
-  progress?: number;
-  message?: string;
-  resultUrl?: string;
-  fileName?: string;
-  originalSize?: number;
-  optimizedSize?: number;
-  error?: string;
+type SvgOptimizeRequest = {
+  tool: 'svg-optimizer';
+  payload: { file: File };
 };
+
+const ACCEPT = { 'image/svg+xml': ['.svg'] };
+
+const createSvgWorker = () =>
+  new Worker(new URL('@/workers/svg.worker.ts', import.meta.url), { type: 'module' });
 
 export default function SvgOptimizer() {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string; originalSize: number; optimizedSize: number; } | null>(null);
+  const [resultMeta, setResultMeta] = useState<{
+    name: string;
+    originalSize: number;
+    optimizedSize: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const workerRef = useRef<Worker | null>(null);
-  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const filePreview = useObjectUrl(file);
+  const { url: resultUrl, setBlob: setResultBlob, clear: clearResultUrl } = useManagedObjectUrl();
 
-  useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/svg.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, originalSize, optimizedSize, error } = event.data;
-      if (type === 'progress' && progress !== undefined && message) {
-        setProgress(progress);
-        setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName && originalSize !== undefined && optimizedSize !== undefined) {
-        setResult({ url: resultUrl, name: fileName, originalSize, optimizedSize });
+  const handleWorkerMessage = useCallback(
+    (data: WorkerOutgoingMessage) => {
+      if (data.type === 'progress') {
+        setProgress(data.progress);
+        setProgressMessage(data.message);
+      } else if (data.type === 'result') {
+        setResultBlob(data.blob);
+        setResultMeta({
+          name: data.fileName,
+          originalSize: data.originalSize ?? 0,
+          optimizedSize: data.optimizedSize ?? data.blob.size,
+        });
         setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
+      } else if (data.type === 'error') {
+        setError(data.error);
         setIsProcessing(false);
       }
-    };
+    },
+    [setResultBlob]
+  );
 
-    return () => {
-      workerRef.current?.terminate();
-      if(result?.url) URL.revokeObjectURL(result.url);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handleWorkerError = useCallback((message: string) => {
+    setError(message);
+    setIsProcessing(false);
   }, []);
-  
-  useEffect(() => {
-    if (file) {
-        const url = URL.createObjectURL(file);
-        setFilePreview(url);
-        return () => URL.revokeObjectURL(url);
-    }
-  }, [file]);
 
-  const handleFileAccepted = (acceptedFiles: File[]) => {
-    handleReset();
-    setFile(acceptedFiles[0]);
-  };
+  const { postMessage } = useWorker<SvgOptimizeRequest, WorkerOutgoingMessage>(createSvgWorker, {
+    onMessage: handleWorkerMessage,
+    onError: handleWorkerError,
+  });
 
-  const handleOptimize = () => {
-    if (!file) return;
-    setIsProcessing(true);
-    setProgress(0);
-    setResult(null);
-    setError(null);
-    workerRef.current?.postMessage({ tool: 'svg-optimizer', payload: { file } });
-  };
-
-  const handleReset = () => {
-    if (result?.url) URL.revokeObjectURL(result.url);
+  const handleReset = useCallback(() => {
+    clearResultUrl();
     setFile(null);
     setIsProcessing(false);
     setProgress(0);
-    setResult(null);
+    setProgressMessage('');
+    setResultMeta(null);
     setError(null);
-    setFilePreview(null);
+  }, [clearResultUrl]);
+
+  const handleFileAccepted = useCallback(
+    (acceptedFiles: File[]) => {
+      if (acceptedFiles.length === 0) return;
+      handleReset();
+      setFile(acceptedFiles[0]);
+    },
+    [handleReset]
+  );
+
+  const handleOptimize = () => {
+    if (!file) return;
+    clearResultUrl();
+    setResultMeta(null);
+    setIsProcessing(true);
+    setProgress(0);
+    setProgressMessage('Optimizing SVG...');
+    setError(null);
+    postMessage({ tool: 'svg-optimizer', payload: { file } });
   };
-  
-  const getReductionPercent = () => {
-    if (!result) return '0%';
-    const { originalSize, optimizedSize } = result;
-    if (originalSize === 0) return '0%';
-    const reduction = ((originalSize - optimizedSize) / originalSize) * 100;
-    return `${reduction.toFixed(1)}%`;
-  }
+
+  const getSizeComparison = () => {
+    if (!resultMeta || resultMeta.originalSize <= 0) {
+      return { text: 'No reduction', variant: 'secondary' as const };
+    }
+    const delta = resultMeta.originalSize - resultMeta.optimizedSize;
+    const pct = Math.abs((delta / resultMeta.originalSize) * 100).toFixed(1);
+    if (delta > 0) {
+      return { text: `Size reduced by ${pct}%`, variant: 'default' as const };
+    }
+    if (delta < 0) {
+      return { text: `Size increased by ${pct}%`, variant: 'secondary' as const };
+    }
+    return { text: 'No reduction', variant: 'secondary' as const };
+  };
+
+  const comparison = getSizeComparison();
 
   return (
     <Card>
       <CardContent className="pt-6 space-y-6">
-        {!file && (
-          <FileDropzone
-            onFilesAccepted={handleFileAccepted}
-            accept={{ 'image/svg+xml': ['.svg'] }}
-          />
-        )}
+        {!file && <FileDropzone onFilesAccepted={handleFileAccepted} accept={ACCEPT} />}
 
         {isProcessing && (
           <div className="flex flex-col items-center gap-4">
             <p className="font-semibold">{progressMessage}</p>
             <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}%</p>
+            <p className="text-sm text-muted-foreground">{Math.round(progress)}%</p>
           </div>
         )}
 
         {error && (
-            <Alert variant="destructive">
-              <TriangleAlert className="h-4 w-4" />
-              <AlertTitle>Optimization Failed</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-        )}
-        
-        {file && !isProcessing && !result && (
-             <div className="flex flex-col items-center gap-6">
-                <div className="relative w-full max-w-sm p-4 border rounded-lg bg-muted/20">
-                    {filePreview && <Image
-                        src={filePreview}
-                        alt="SVG Preview"
-                        width={400}
-                        height={300}
-                        className="rounded-md object-contain"
-                    />}
-                </div>
-                 <div className="flex gap-4">
-                    <Button onClick={handleReset} variant="outline">
-                        <RefreshCw className="mr-2 h-4 w-4" /> Change SVG
-                    </Button>
-                    <Button onClick={handleOptimize}>Optimize SVG</Button>
-                 </div>
-             </div>
+          <Alert variant="destructive">
+            <TriangleAlert className="h-4 w-4" />
+            <AlertTitle>Optimization Failed</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
-        {result && (
+        {file && !isProcessing && !resultUrl && (
           <div className="flex flex-col items-center gap-6">
-            <h3 className="text-xl font-semibold">Optimization Successful!</h3>
-             <div className="flex items-center gap-4 text-center">
+            <div className="relative w-full max-w-sm p-4 border rounded-lg bg-muted/20">
+              {filePreview && (
+                <Image
+                  src={filePreview}
+                  alt="SVG Preview"
+                  width={400}
+                  height={300}
+                  unoptimized
+                  className="w-full h-auto max-h-[360px] rounded-md object-contain"
+                />
+              )}
+            </div>
+            <div className="flex gap-4">
+              <Button onClick={handleReset} variant="outline">
+                <RefreshCw className="mr-2 h-4 w-4" /> Change SVG
+              </Button>
+              <Button onClick={handleOptimize}>Optimize SVG</Button>
+            </div>
+          </div>
+        )}
+
+        {resultUrl && resultMeta && (
+          <div className="flex flex-col items-center gap-6">
+            <h3 className="text-xl font-semibold">Optimization Complete!</h3>
+            <div className="flex items-center gap-4 text-center">
               <div>
-                <p className="font-bold text-lg">{formatBytes(result.originalSize)}</p>
+                <p className="font-bold text-lg">{formatBytes(resultMeta.originalSize)}</p>
                 <p className="text-sm text-muted-foreground">Original</p>
               </div>
-              <div className="font-bold text-2xl text-primary">→</div>
+              <div className="font-bold text-2xl text-primary">&rarr;</div>
               <div>
-                <p className="font-bold text-lg text-primary">{formatBytes(result.optimizedSize)}</p>
+                <p className="font-bold text-lg text-primary">
+                  {formatBytes(resultMeta.optimizedSize)}
+                </p>
                 <p className="text-sm text-muted-foreground">Optimized</p>
               </div>
             </div>
-             <Badge variant="default" className="text-base">
-              Size reduced by {getReductionPercent()}
+            <Badge variant={comparison.variant} className="text-base">
+              {comparison.text}
             </Badge>
             <div className="relative w-full max-w-sm p-4 border rounded-lg bg-muted/20">
-                <Image
-                    src={result.url}
-                    alt="Optimized SVG"
-                    width={400}
-                    height={300}
-                    className="rounded-md object-contain"
-                />
+              <Image
+                src={resultUrl}
+                alt="Optimized SVG"
+                width={400}
+                height={300}
+                unoptimized
+                className="w-full h-auto max-h-[360px] rounded-md object-contain"
+              />
             </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
                 <RefreshCw className="mr-2 h-4 w-4" /> Optimize Another
               </Button>
               <Button asChild>
-                <a href={result.url} download={result.name}>
+                <a href={resultUrl} download={resultMeta.name}>
                   <Download className="mr-2 h-4 w-4" /> Download
                 </a>
               </Button>

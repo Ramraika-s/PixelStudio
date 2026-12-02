@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,91 +9,159 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, FileImage, RefreshCw, TriangleAlert, X, PlusCircle, Move } from 'lucide-react';
 import Image from 'next/image';
 import { useDropzone } from 'react-dropzone';
+import { useWorker } from '@/hooks/use-worker';
+import { useManagedObjectUrl } from '@/hooks/use-object-url';
+import type { WorkerOutgoingMessage } from '@/workers/worker-utils';
 
-type WorkerMessage = {
-  type: 'progress' | 'result' | 'error';
-  progress?: number;
-  message?: string;
-  resultUrl?: string;
-  fileName?: string;
-  error?: string;
+type FileItem = {
+  id: string;
+  file: File;
+  previewUrl: string;
 };
 
+type ImageToPdfRequest = {
+  tool: 'image-to-pdf';
+  payload: { files: File[] };
+};
+
+const ACCEPT = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+};
+
+const createPdfWorker = () =>
+  new Worker(new URL('@/workers/pdf.worker.ts', import.meta.url), { type: 'module' });
+
 export default function ImageToPdf() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [items, setItems] = useState<FileItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string } | null>(null);
+  const [resultName, setResultName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  
+  const { url: resultUrl, setBlob: setResultBlob, clear: clearResultUrl } = useManagedObjectUrl();
+
+  const itemsRef = useRef<FileItem[]>([]);
+  const nextIdRef = useRef(0);
   const dragItem = useRef<number | null>(null);
   const dragOverItem = useRef<number | null>(null);
 
-  useEffect(() => {
-    workerRef.current = new Worker(new URL('@/workers/pdf.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const { type, progress, message, resultUrl, fileName, error } = event.data;
-      if (type === 'progress' && progress !== undefined && message) {
-        setProgress(progress);
-        setProgressMessage(message);
-      } else if (type === 'result' && resultUrl && fileName) {
-        setResult({ url: resultUrl, name: fileName });
-        setIsProcessing(false);
-      } else if (type === 'error' && error) {
-        setError(error);
-        setIsProcessing(false);
-      }
-    };
-
-    return () => {
-      workerRef.current?.terminate();
-    };
+  const revokeItems = useCallback((list: FileItem[]) => {
+    for (const item of list) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
   }, []);
 
-  const handleFileAccepted = (acceptedFiles: File[]) => {
-    setFiles(prevFiles => [...prevFiles, ...acceptedFiles]);
-  };
-  
-  const handleRemoveFile = (index: number) => {
-    setFiles(files.filter((_, i) => i !== index));
-  };
+  useEffect(() => {
+    return () => {
+      revokeItems(itemsRef.current);
+      itemsRef.current = [];
+    };
+  }, [revokeItems]);
 
-  const handleConvert = () => {
-    if (files.length === 0) return;
-    setIsProcessing(true);
-    setProgress(0);
-    setResult(null);
+  const handleWorkerMessage = useCallback(
+    (data: WorkerOutgoingMessage) => {
+      if (data.type === 'progress') {
+        setProgress(data.progress);
+        setProgressMessage(data.message);
+      } else if (data.type === 'result') {
+        setResultBlob(data.blob);
+        setResultName(data.fileName);
+        setIsProcessing(false);
+      } else if (data.type === 'error') {
+        setError(data.error);
+        setIsProcessing(false);
+      }
+    },
+    [setResultBlob]
+  );
+
+  const handleWorkerError = useCallback((message: string) => {
+    setError(message);
+    setIsProcessing(false);
+  }, []);
+
+  const { postMessage } = useWorker<ImageToPdfRequest, WorkerOutgoingMessage>(createPdfWorker, {
+    onMessage: handleWorkerMessage,
+    onError: handleWorkerError,
+  });
+
+  const appendFiles = useCallback((acceptedFiles: File[]) => {
+    if (acceptedFiles.length === 0) return;
+    const newItems: FileItem[] = acceptedFiles.map((file) => ({
+      id: `pdf-img-${++nextIdRef.current}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    const updated = [...itemsRef.current, ...newItems];
+    itemsRef.current = updated;
+    setItems(updated);
     setError(null);
-    workerRef.current?.postMessage({ tool: 'image-to-pdf', payload: { files } });
-  };
+  }, []);
 
-  const handleReset = () => {
-    setFiles([]);
+  const handleRemoveFile = useCallback((id: string) => {
+    const target = itemsRef.current.find((item) => item.id === id);
+    if (target) {
+      URL.revokeObjectURL(target.previewUrl);
+    }
+    const updated = itemsRef.current.filter((item) => item.id !== id);
+    itemsRef.current = updated;
+    setItems(updated);
+  }, []);
+
+  const handleReset = useCallback(() => {
+    revokeItems(itemsRef.current);
+    itemsRef.current = [];
+    clearResultUrl();
+    setItems([]);
     setIsProcessing(false);
     setProgress(0);
     setProgressMessage('');
-    setResult(null);
+    setResultName(null);
     setError(null);
+  }, [clearResultUrl, revokeItems]);
+
+  const handleConvert = () => {
+    if (items.length === 0) return;
+    clearResultUrl();
+    setResultName(null);
+    setIsProcessing(true);
+    setProgress(0);
+    setProgressMessage('Preparing PDF...');
+    setError(null);
+    postMessage({
+      tool: 'image-to-pdf',
+      payload: { files: items.map((item) => item.file) },
+    });
   };
-  
+
   const handleDragSort = () => {
-    if (dragItem.current === null || dragOverItem.current === null) return;
-    
-    const newFiles = [...files];
-    const draggedItemContent = newFiles.splice(dragItem.current, 1)[0];
-    newFiles.splice(dragOverItem.current, 0, draggedItemContent);
-    
+    if (
+      dragItem.current === null ||
+      dragOverItem.current === null ||
+      dragItem.current === dragOverItem.current
+    ) {
+      dragItem.current = null;
+      dragOverItem.current = null;
+      return;
+    }
+
+    const updated = [...itemsRef.current];
+    const [dragged] = updated.splice(dragItem.current, 1);
+    if (dragged) {
+      updated.splice(dragOverItem.current, 0, dragged);
+      itemsRef.current = updated;
+      setItems(updated);
+    }
+
     dragItem.current = null;
     dragOverItem.current = null;
-
-    setFiles(newFiles);
   };
 
   const { getRootProps, getInputProps, open } = useDropzone({
-    onDrop: handleFileAccepted,
-    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'] },
+    onDrop: (accepted) => appendFiles(accepted),
+    accept: ACCEPT,
     multiple: true,
     noClick: true,
     noKeyboard: true,
@@ -101,71 +169,78 @@ export default function ImageToPdf() {
 
   return (
     <Card>
-      <CardContent className="pt-6">
-        {files.length === 0 && (
+      <CardContent className="pt-6 space-y-6">
+        {items.length === 0 && (
           <FileDropzone
             onFilesAccepted={(accepted) => {
               handleReset();
-              handleFileAccepted(accepted);
+              appendFiles(accepted);
             }}
-            accept={{ 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'] }}
+            accept={ACCEPT}
             multiple={true}
           />
         )}
 
-        {files.length > 0 && !isProcessing && !result && (
+        {items.length > 0 && !isProcessing && !resultUrl && (
           <div className="flex flex-col items-center gap-6" {...getRootProps()}>
-             <input {...getInputProps()} />
+            <input {...getInputProps()} />
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 w-full">
-              {files.map((file, index) => (
-                <div 
-                  key={index} 
+              {items.map((item, index) => (
+                <div
+                  key={item.id}
                   className="relative group p-2 border rounded-lg bg-muted/50 cursor-grab"
                   draggable
-                  onDragStart={() => dragItem.current = index}
-                  onDragEnter={() => dragOverItem.current = index}
+                  onDragStart={() => {
+                    dragItem.current = index;
+                  }}
+                  onDragEnter={() => {
+                    dragOverItem.current = index;
+                  }}
                   onDragEnd={handleDragSort}
                   onDragOver={(e) => e.preventDefault()}
                 >
-                   <Image
-                      src={URL.createObjectURL(file)}
-                      alt={file.name}
-                      width={150}
-                      height={150}
-                      className="w-full h-auto aspect-square object-cover rounded-md pointer-events-none"
-                      onLoad={e => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
-                    />
-                  <p className="text-xs font-semibold mt-2 truncate">{file.name}</p>
-                   <Button
+                  <Image
+                    src={item.previewUrl}
+                    alt={item.file.name}
+                    width={150}
+                    height={150}
+                    unoptimized
+                    className="w-full h-auto aspect-square object-cover rounded-md pointer-events-none"
+                  />
+                  <p className="text-xs font-semibold mt-2 truncate">{item.file.name}</p>
+                  <Button
                     variant="destructive"
                     size="icon"
-                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                    aria-label={`Remove ${item.file.name}`}
+                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleRemoveFile(index);
+                      handleRemoveFile(item.id);
                     }}
                   >
                     <X className="h-4 w-4" />
                   </Button>
                   <div className="absolute top-1 left-1 opacity-70 group-hover:opacity-100 transition-opacity">
-                      <Move className="h-4 w-4 text-white" />
+                    <Move className="h-4 w-4 text-white drop-shadow" />
                   </div>
                 </div>
               ))}
-                <button
-                    type="button"
-                    onClick={open}
-                    className="flex flex-col items-center justify-center p-2 border-2 border-dashed rounded-lg text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-                >
-                    <PlusCircle className="h-10 w-10 mb-2" />
-                    <span className="text-sm font-semibold text-center">Add More Images</span>
-                </button>
+              <button
+                type="button"
+                onClick={open}
+                className="flex flex-col items-center justify-center p-2 border-2 border-dashed rounded-lg text-muted-foreground hover:border-primary hover:text-primary transition-colors min-h-[140px]"
+              >
+                <PlusCircle className="h-10 w-10 mb-2" />
+                <span className="text-sm font-semibold text-center">Add More Images</span>
+              </button>
             </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
                 <RefreshCw className="mr-2 h-4 w-4" /> Reset
               </Button>
-              <Button onClick={handleConvert}>Convert to PDF ({files.length} images)</Button>
+              <Button onClick={handleConvert}>
+                Convert to PDF ({items.length} {items.length === 1 ? 'image' : 'images'})
+              </Button>
             </div>
           </div>
         )}
@@ -174,7 +249,7 @@ export default function ImageToPdf() {
           <div className="flex flex-col items-center gap-4">
             <p className="font-semibold">{progressMessage}</p>
             <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}%</p>
+            <p className="text-sm text-muted-foreground">{Math.round(progress)}%</p>
           </div>
         )}
 
@@ -186,19 +261,19 @@ export default function ImageToPdf() {
           </Alert>
         )}
 
-        {result && (
+        {resultUrl && resultName && (
           <div className="flex flex-col items-center gap-6">
             <h3 className="text-xl font-semibold">Conversion Successful!</h3>
             <div className="text-center p-4 border rounded-lg bg-muted/50">
               <FileImage className="mx-auto h-12 w-12 text-muted-foreground" />
-              <p className="font-semibold mt-2">{result.name}</p>
+              <p className="font-semibold mt-2">{resultName}</p>
             </div>
             <div className="flex gap-4">
               <Button onClick={handleReset} variant="outline">
                 <RefreshCw className="mr-2 h-4 w-4" /> Convert More
               </Button>
               <Button asChild>
-                <a href={result.url} download={result.name}>
+                <a href={resultUrl} download={resultName}>
                   <Download className="mr-2 h-4 w-4" /> Download PDF
                 </a>
               </Button>
