@@ -272,7 +272,7 @@ export default function PdfToImage() {
                   <Button
                     variant="default"
                     size="icon"
-                    className="absolute top-1 right-1 h-7 w-7 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                    className="absolute top-1 right-1 h-7 w-7 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                     asChild
                   >
                     <a href={page.url} download={page.name} aria-label={`Download ${page.name}`}>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { usePathname } from 'next/navigation';
@@ -10,12 +9,8 @@ import {
   SidebarMenuButton,
   useSidebar,
 } from '@/components/ui/sidebar';
-import type { Tool, ToolCategory } from '@/lib/types';
 import Link from 'next/link';
-import { getToolsByCategory } from '@/lib/tool-utils';
-import { categories as categoryData } from '@/config/tools';
-
-const categories: Omit<ToolCategory, "description">[] = categoryData;
+import { categories, getToolsByCategory } from '@/config/tools-meta';
 
 export default function SidebarNav() {
   const pathname = usePathname();
@@ -39,16 +34,16 @@ export default function SidebarNav() {
             </SidebarGroupLabel>
             <SidebarMenu>
               {toolsInCategory.map((tool) => (
-                <SidebarMenuItem key={tool.slug} onClick={handleLinkClick}>
-                  <Link href={`/tools/${tool.slug}`} className="w-full" passHref>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={pathname === `/tools/${tool.slug}`}
-                      tooltip={tool.name}
-                    >
+                <SidebarMenuItem key={tool.slug}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === `/tools/${tool.slug}`}
+                    tooltip={tool.name}
+                  >
+                    <Link href={`/tools/${tool.slug}`} onClick={handleLinkClick}>
                       <span>{tool.name}</span>
-                    </SidebarMenuButton>
-                  </Link>
+                    </Link>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>

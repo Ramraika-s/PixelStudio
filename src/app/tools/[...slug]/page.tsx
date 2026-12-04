@@ -1,19 +1,23 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ToolClientPage from './tool-client-page';
-import { getToolBySlug } from '@/lib/tool-utils';
-import { tools } from '@/config/tools';
+import { getToolMetaBySlug, toolsMeta } from '@/config/tools-meta';
+import { renderToolBySlug } from '@/config/tools';
 
 export async function generateStaticParams() {
-  return tools.map((tool) => ({
+  return toolsMeta.map((tool) => ({
     slug: tool.slug.split('/'),
   }));
 }
 
-export async function generateMetadata({ params: promiseParams }: { params: Promise<{ slug: string[] }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params: promiseParams,
+}: {
+  params: Promise<{ slug: string[] }>;
+}): Promise<Metadata> {
   const params = await promiseParams;
   const slug = params.slug.join('/');
-  const tool = getToolBySlug(slug);
+  const tool = getToolMetaBySlug(slug);
 
   if (!tool) {
     return {};
@@ -29,22 +33,19 @@ export async function generateMetadata({ params: promiseParams }: { params: Prom
   };
 }
 
-export default async function Page({ params: promiseParams }: { params: Promise<{ slug: string[] }> }) {
+export default async function Page({
+  params: promiseParams,
+}: {
+  params: Promise<{ slug: string[] }>;
+}) {
   const params = await promiseParams;
   const slug = params.slug.join('/');
-  const tool = getToolBySlug(slug);
+  const toolMeta = getToolMetaBySlug(slug);
+  const toolElement = renderToolBySlug(slug);
 
-  if (!tool) {
+  if (!toolMeta || !toolElement) {
     notFound();
   }
-  
-  // 1. Separate the component function from the serializable data
-  const { component: ToolComponent, ...toolData } = tool;
 
-  return (
-    // 2. Pass the data as a prop, but the Component as a child
-    <ToolClientPage tool={toolData}>
-      <ToolComponent />
-    </ToolClientPage>
-  );
+  return <ToolClientPage tool={toolMeta}>{toolElement}</ToolClientPage>;
 }

@@ -212,7 +212,7 @@ export default function ImageToPdf() {
                     variant="destructive"
                     size="icon"
                     aria-label={`Remove ${item.file.name}`}
-                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleRemoveFile(item.id);

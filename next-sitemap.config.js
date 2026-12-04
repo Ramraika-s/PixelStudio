@@ -14,7 +14,7 @@ module.exports = {
     return defaultTransform;
   },
   // Optionally, you can add additional paths manually if needed
-  additionalPaths: async (config) => {
+  additionalPaths: async () => {
     return [
       { loc: '/privacy-policy', changefreq: 'yearly', priority: 0.5 },
       { loc: '/terms-and-conditions', changefreq: 'yearly', priority: 0.5 },

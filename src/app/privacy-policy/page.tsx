@@ -48,8 +48,8 @@ export default function PrivacyPolicyPage() {
 
           <div className="space-y-2">
             <h2 className="text-xl font-semibold font-headline">3. Analytics and Cookies</h2>
-            <p><strong>Cookies:</strong> We do not use tracking cookies or advertising cookies.</p>
-            <p><strong>Analytics:</strong> We do not currently use third-party analytics (like Google Analytics). If we integrate privacy-friendly analytics in the future (like Plausible or Umami), this policy will be updated to reflect that they collect only anonymized usage data.</p>
+            <p><strong>Cookies:</strong> We do not set tracking, advertising, or preference cookies.</p>
+            <p><strong>Analytics:</strong> We use cookieless Vercel Web Analytics to collect aggregated, anonymized traffic metrics (such as page views, referrer, and general device/country information) to understand tool usage and improve performance. Vercel Web Analytics does not use cookies, does not track you across sites, and never has access to any files you process in your browser.</p>
           </div>
 
           <div className="space-y-2">
