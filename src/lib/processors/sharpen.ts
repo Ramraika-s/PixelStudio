@@ -23,6 +23,7 @@ export function applySharpenConvolution(
   }
 
   const rowStride = width * 4;
+  checkAborted?.();
 
   for (let y = 1; y < height - 1; y++) {
     if ((y & 63) === 0) {
